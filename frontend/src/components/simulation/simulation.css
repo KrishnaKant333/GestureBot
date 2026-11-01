@@ -1,0 +1,41 @@
+.simulation-container{
+    width: 760; 
+    /* same as CANVAS_WIDTH nhi to alignment issue */
+    margin-top: 32px;
+    overflow: hidden;
+    border: 1px solid #272e29;
+    border-radius: 12px;
+    background: #0b0f0d;
+}
+
+.simulation-header{
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 20px 24px;
+    border-bottom: 1px solid #272e29;
+}
+
+.simulation-header h2{
+    font-size: 18px;
+    font-weight: 600;
+    color: #f5f5f5;
+}
+
+.simulation-header p {
+    margin-top: 4px;
+    font-size: 13px;
+    color: #929b94;
+}
+
+.simulation-indicator{
+    font-size: 11px;
+    letter-spacing: 1px;
+    color: #9dbb9f;
+}
+
+.robot-canvs{
+    display: block;
+    width: 100%;
+    height: auto;
+}

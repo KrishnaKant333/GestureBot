@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { checkBackendHealth } from "@/lib/api";
 
+import RobotCanvas from "@/components/simulation/RobotCanvas";
+
 export default function Home() {
     const [status, setStatus] = useState("Not checked");
     const [loading, setLoading] = useState(false);
@@ -15,6 +17,7 @@ export default function Home() {
             const data = await checkBackendHealth();
 
             setStatus(data.status);
+            // this data.status is definede in app.py last block ye status aur useStatus ka status different
         } catch (error) {
             console.error(error);
             setStatus("Connection failed");
@@ -61,6 +64,7 @@ export default function Home() {
                     </button>
                 </section>
 
+                <RobotCanvas />
             </div>
         </main>
     );
