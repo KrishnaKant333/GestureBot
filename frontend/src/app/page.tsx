@@ -1,0 +1,67 @@
+"use client";
+
+import { useState } from "react";
+import { checkBackendHealth } from "@/lib/api";
+
+export default function Home() {
+    const [status, setStatus] = useState("Not checked");
+    const [loading, setLoading] = useState(false);
+
+    async function handleHealthCheck() {
+        try {
+            setLoading(true);
+            setStatus("Checking...");
+
+            const data = await checkBackendHealth();
+
+            setStatus(data.status);
+        } catch (error) {
+            console.error(error);
+            setStatus("Connection failed");
+        } finally {
+            setLoading(false);
+        }
+    }
+
+    return (
+        <main className="min-h-screen bg-zinc-950 text-white p-10">
+            <div className="max-w-3xl mx-auto space-y-8">
+
+                <header>
+                    <h1 className="text-4xl font-bold">
+                        GestureBot
+                    </h1>
+
+                    <p className="text-zinc-400 mt-2">
+                        Vision-Controlled Robot Command System
+                    </p>
+                </header>
+
+                <section className="border border-zinc-800 rounded-xl p-6 space-y-5">
+                    <h2 className="text-xl font-semibold">
+                        System Status
+                    </h2>
+
+                    <div className="flex items-center justify-between">
+                        <span className="text-zinc-400">
+                            Backend Connection
+                        </span>
+
+                        <span className="font-medium">
+                            {status}
+                        </span>
+                    </div>
+
+                    <button
+                        onClick={handleHealthCheck}
+                        disabled={loading}
+                        className="bg-white text-black px-5 py-2 rounded-md hover:bg-zinc-200 disabled:opacity-50"
+                    >
+                        {loading ? "Checking..." : "Check Backend"}
+                    </button>
+                </section>
+
+            </div>
+        </main>
+    );
+}
