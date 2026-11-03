@@ -24,6 +24,13 @@ type Obstacle = {
     height: number;
 };
 
+type Telemetry = {
+    x: number,
+    y: number,
+    angle: number,
+    status: "IDLE" | "MOVING" | "STOPPED";
+}
+
 const CANVAS_WIDTH = 760;
 const CANVAS_HEIGHT = 560;
 const GRID_SIZE = 40;
@@ -180,6 +187,13 @@ export default function RobotCanvas(){
         right: false,
     });
 
+    const [telemetry, setTelemetry] = useState<Telemetry>({
+        x:CANVAS_WIDTH/2,
+        y:CANVAS_HEIGHT/2,
+        angle: 0,
+        status: "IDLE",
+    });
+
     function setControl(
         control: keyof ControlKeys,
         pressed: boolean
@@ -230,6 +244,7 @@ export default function RobotCanvas(){
         
         let animationId: number;
         let previousTime = 0;
+        let lastTelemetryUpdate = 0;
 
         const controls = controlsRef.current;
 
@@ -372,6 +387,33 @@ export default function RobotCanvas(){
 
             drawEnvironment(context, robotRef.current);
 
+            if(timestamp - lastTelemetryUpdate >= 100){
+                const robot = robotRef.current;
+                const controls = controlsRef.current;
+
+                const isMoving = 
+                    controls.forward ||
+                    controls.backward ||
+                    controls.left ||
+                    controls.right;
+                
+                let status: Telemetry["status"] = "IDLE";
+
+                if(emergencyStopRef.current){
+                    status = "STOPPED";
+                } else if(isMoving){
+                    status = "MOVING";
+                }
+
+                setTelemetry({
+                    x: robot.x,
+                    y: robot.y,
+                    angle: ((robot.angle*180/Math.PI)%360 + 360)%360,
+                    status,
+                });
+                lastTelemetryUpdate = timestamp;
+            }
+
             animationId = requestAnimationFrame(animate);
         }
 
@@ -411,6 +453,31 @@ export default function RobotCanvas(){
                 className="robot-canvas"
                 aria-label="2D robot simulation environment"
             />
+            <div className="telemetry-panel">
+                <div className="telemetry-heading">
+                    <h3>Robot Telemetry</h3>
+                    <span
+                        className={`telemetry-status ${telemetry.status.toLowerCase()}`}
+                    >
+                        {telemetry.status}
+                    </span>
+                </div>
+                <div className="telemetry-grid">
+                    <div className="telemetry-item">
+                        <span>Position X</span>
+                        <strong>{telemetry.x.toFixed(1)} px</strong>
+                    </div>
+                    <div className="telemetry-item">
+                        <span>Position Y</span>
+                        <strong>{telemetry.y.toFixed(1)} px</strong>
+                    </div>
+                    <div className="telemetry-item">
+                        <span>Orientation</span>
+                        <strong>{telemetry.angle.toFixed(1)} deg</strong>
+                    </div>
+                </div>
+            </div>
+
             <div className="robot-controls">
                 <div className="controls-heading">
                     <h3>Manual Controls</h3>
