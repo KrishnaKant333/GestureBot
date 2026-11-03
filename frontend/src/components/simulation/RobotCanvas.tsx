@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import "./simulation.css";
 
 type RobotState = {
@@ -170,6 +170,8 @@ export default function RobotCanvas(){
         angle: 0,
         speed: 120,
     });
+    const emergencyStopRef = useRef(false);
+    const [emergencyStopped, setEmergencyStopped] = useState(false);
 
     const controlsRef = useRef<ControlKeys>({
         forward: false,
@@ -177,6 +179,46 @@ export default function RobotCanvas(){
         left: false,
         right: false,
     });
+
+    function setControl(
+        control: keyof ControlKeys,
+        pressed: boolean
+    ) {
+        if (emergencyStopRef.current && pressed) {
+            return;
+        }
+
+        controlsRef.current[control] = pressed;
+    }
+
+    function stopRobot(){
+        controlsRef.current.forward = false;
+        controlsRef.current.backward = false;
+        controlsRef.current.left = false;
+        controlsRef.current.right = false;
+
+        emergencyStopRef.current = true;
+        setEmergencyStopped(true);
+    }
+
+    function resetRobot() {
+        controlsRef.current.forward = false;
+        controlsRef.current.backward = false;
+        controlsRef.current.left = false;
+        controlsRef.current.right = false;
+
+        emergencyStopRef.current = false;
+        setEmergencyStopped(false);
+
+        robotRef.current.x = CANVAS_WIDTH / 2;
+        robotRef.current.y = CANVAS_HEIGHT / 2;
+        robotRef.current.angle = 0;
+    }
+
+    function resumeRobot(){
+        emergencyStopRef.current = false;
+        setEmergencyStopped(false);
+    }
 
     useEffect(()=>{
 
@@ -193,6 +235,9 @@ export default function RobotCanvas(){
 
         // key press
         function handleKeyDown(event: KeyboardEvent){
+            if (emergencyStopRef.current) {
+                return;
+            }
             const key = event.key.toLowerCase();
 
             if(["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(key)){
@@ -250,6 +295,10 @@ export default function RobotCanvas(){
             const robot = robotRef.current;
 
             const rotationSpeed = Math.PI;
+
+            if(emergencyStopRef.current){
+                return;
+            }
 
             if(controls.left){
                 robot.angle -= rotationSpeed*deltaTime;
@@ -343,7 +392,7 @@ export default function RobotCanvas(){
         };
 
     }, []);
-
+    
     return(
         <div className="simulation-container">
             <div className="simulation-header">
@@ -362,6 +411,75 @@ export default function RobotCanvas(){
                 className="robot-canvas"
                 aria-label="2D robot simulation environment"
             />
+            <div className="robot-controls">
+                <div className="controls-heading">
+                    <h3>Manual Controls</h3>
+                    <span>WASD / Arrow Keys supported</span>
+                </div>
+                <div className="controls-layout">
+                    <div className="direction-pad">
+                        <button
+                            onPointerDown={() => setControl("forward", true)}
+                            onPointerUp={() => setControl("forward", false)}
+                            onPointerLeave={() => setControl("forward", false)}
+                            onPointerCancel={() => setControl("forward", false)}
+                            aria-label="Move forward"
+                        >
+                            ↑
+                        </button>
+                        <div className="direction-middle">
+                            <button
+                                onPointerDown={() => setControl("left", true)}
+                                onPointerUp={() => setControl("left", false)}
+                                onPointerLeave={() => setControl("left", false)}
+                                onPointerCancel={() => setControl("left", false)}
+                                aria-label="Turn left"
+                            >
+                                ←
+                            </button>
+                            <button
+                                onClick={stopRobot}
+                                className={`stop-button ${emergencyStopped ? "active" : ""}`}
+                                aria-label="Emergency stop"
+                                aria-pressed={emergencyStopped}
+                            >
+                                {emergencyStopped ? "STOPPED" : "STOP"}
+                            </button>
+                            <button 
+                                onClick={resumeRobot}
+                                className="stop-button"
+                                aria-label="Emergency stop"
+                            >
+                                Resume
+                            </button>
+                            <button
+                                onPointerDown={() => setControl("right", true)}
+                                onPointerUp={() => setControl("right", false)}
+                                onPointerLeave={() => setControl("right", false)}
+                                onPointerCancel={() => setControl("right", false)}
+                                aria-label="Turn right"
+                            >
+                                →
+                            </button>
+                        </div>
+                        <button
+                            onPointerDown={() => setControl("backward", true)}
+                            onPointerUp={() => setControl("backward", false)}
+                            onPointerLeave={() => setControl("backward", false)}
+                            onPointerCancel={() => setControl("backward", false)}
+                            aria-label="Move backward"
+                        >
+                            ↓
+                        </button>
+                    </div>
+                    <button
+                        onClick={resetRobot}
+                        className="reset-button"
+                    >
+                        Reset Simulation
+                    </button>
+                </div>
+            </div>
         </div>
     );
 }

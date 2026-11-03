@@ -39,3 +39,116 @@
     width: 100%;
     height: auto;
 }
+    
+.robot-controls {
+    padding: 22px 24px;
+    border-top: 1px solid #272e29;
+}
+
+.controls-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+}
+
+.controls-heading h3 {
+    font-size: 15px;
+    font-weight: 600;
+    color: #f5f5f5;
+}
+
+.controls-heading span {
+    font-size: 11px;
+    color: #929b94;
+}
+
+.controls-layout {
+    display: flex;
+    align-items: center;
+    justify-content: space-around;
+    gap: 24px;
+}
+
+.direction-pad {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+}
+
+.direction-pad button {
+    width: 46px;
+    height: 42px;
+    border: 1px solid #39443c;
+    border-radius: 7px;
+    background: #18201a;
+    color: #dce7dd;
+    font-size: 19px;
+    cursor: pointer;
+    touch-action: none;
+    user-select: none;
+}
+
+.direction-pad button:active {
+    background: #344638;
+}
+
+.direction-middle {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.direction-pad .stop-button {
+    width: 64px;
+    font-size: 11px;
+    font-weight: 700;
+    color: #fca5a5;
+    border: 1px solid #713b3b;
+    background: #291819;
+    transition: background 160ms ease,
+                border-color 160ms ease,
+                box-shadow 160ms ease;
+}
+
+.direction-pad .stop-button.active {
+    color: #ffffff;
+    background: #dc2626;
+    border-color: #f87171;
+    box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.18);
+}
+
+.direction-pad .stop-button.active:hover {
+    background: #b91c1c;
+}
+
+.reset-button {
+    padding: 10px 16px;
+    border: 1px solid #39443c;
+    border-radius: 7px;
+    background: #18201a;
+    color: #dce7dd;
+    cursor: pointer;
+}
+
+.reset-button:hover {
+    background: #263229;
+}
+
+@media (max-width: 520px) {
+    .controls-layout {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .reset-button {
+        width: 100%;
+    }
+
+    .controls-heading {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 6px;
+    }
+}
