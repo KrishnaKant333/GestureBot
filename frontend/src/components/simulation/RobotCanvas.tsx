@@ -3,10 +3,6 @@
 import { useEffect, useRef } from "react";
 import "./simulation.css";
 
-const CANVAS_WIDTH = 760;
-const CANVAS_HEIGHT = 560;
-const GRID_SIZE = 40;
-
 type RobotState = {
     x: number;
     y: number;
@@ -20,6 +16,24 @@ type ControlKeys = {
     left: boolean;
     right: boolean;
 }
+
+type Obstacle = {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+};
+
+const CANVAS_WIDTH = 760;
+const CANVAS_HEIGHT = 560;
+const GRID_SIZE = 40;
+const ROBOT_RADIUS = 37;
+
+const obstacles: Obstacle[] = [
+    { x: 130, y: 120, width: 85, height: 75 },
+    { x: 470, y: 240, width: 100, height: 65 },
+    { x: 250, y: 410, width: 75, height: 90 },
+];
 
 function drawRobot(
     context: CanvasRenderingContext2D,
@@ -65,40 +79,87 @@ function drawRobot(
     context.restore();
 }
 
+function checkCollision(
+    x: number,
+    y: number,
+    obstacle: Obstacle
+): boolean {
+    const closestX = Math.max(
+        obstacle.x,
+        Math.min(x, obstacle.x + obstacle.width)
+    );
+
+    const closestY = Math.max(
+        obstacle.y,
+        Math.min(y, obstacle.y + obstacle.height)
+    );
+
+    const distanceX = x - closestX;
+    const distanceY = y - closestY;
+
+    const distanceSquared =
+        distanceX * distanceX +
+        distanceY * distanceY;
+
+    return distanceSquared <= ROBOT_RADIUS * ROBOT_RADIUS;
+}
+
 function drawEnvironment(
-            context: CanvasRenderingContext2D,
-            robot: RobotState
-        ){
-            context.fillStyle = "#0b0f0d";
-            context.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+    context: CanvasRenderingContext2D,
+    robot: RobotState
+){
+    context.fillStyle = "#0b0f0d";
+    context.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
-            context.strokeStyle = "#202923";
-            context.lineWidth = 1;
+    context.strokeStyle = "#202923";
+    context.lineWidth = 1;
 
-            // horizontal lines
-            for(let x = 0; x <= CANVAS_WIDTH; x += GRID_SIZE){
-                context.beginPath();
-                context.moveTo(x, 0);
-                context.lineTo(x, CANVAS_HEIGHT);
-                context.stroke();
-            }
-            
-            // vertical lines
-            for(let y = 0; y <= CANVAS_HEIGHT; y += GRID_SIZE){
-                context.beginPath();
-                context.moveTo(0, y);
-                context.lineTo(CANVAS_WIDTH, y);
-                context.stroke();
-            }
+    // horizontal lines
+    for(let x = 0; x <= CANVAS_WIDTH; x += GRID_SIZE){
+        context.beginPath();
+        context.moveTo(x, 0);
+        context.lineTo(x, CANVAS_HEIGHT);
+        context.stroke();
+    }
+    
+    // vertical lines
+    for(let y = 0; y <= CANVAS_HEIGHT; y += GRID_SIZE){
+        context.beginPath();
+        context.moveTo(0, y);
+        context.lineTo(CANVAS_WIDTH, y);
+        context.stroke();
+    }
 
-            // robot draw
-            drawRobot(
-                context,
-                robot.x,
-                robot.y,
-                robot.angle
-            );
-        }
+    // draw obstacle
+    obstacles.forEach((obstacle)=>{
+        context.fillStyle = "#343d37";
+
+        context.fillRect(
+            obstacle.x,
+            obstacle.y,
+            obstacle.width,
+            obstacle.height
+        );
+
+        context.strokeStyle = "#657268";
+        context.lineWidth = 1.5;
+
+        context.strokeRect(
+            obstacle.x,
+            obstacle.y,
+            obstacle.width,
+            obstacle.height
+        );
+    });
+
+    // robot draw
+    drawRobot(
+        context,
+        robot.x,
+        robot.y,
+        robot.angle
+    );
+}
 
 export default function RobotCanvas(){
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -203,17 +264,47 @@ export default function RobotCanvas(){
             if(controls.forward) movement += 1;
             if(controls.backward) movement -= 1;
 
-            robot.x +=
-                Math.cos(robot.angle)* 
-                robot.speed*
-                movement*
+            const nextX =
+                robot.x +
+                Math.cos(robot.angle) *
+                robot.speed *
+                movement *
                 deltaTime;
 
-            robot.y +=
-                Math.sin(robot.angle)* 
-                robot.speed*
-                movement*
+            const nextY =
+                robot.y +
+                Math.sin(robot.angle) *
+                robot.speed *
+                movement *
                 deltaTime;
+
+            const boundedX = Math.max(
+                ROBOT_RADIUS,
+                Math.min(CANVAS_WIDTH - ROBOT_RADIUS, nextX)
+            );
+
+            const boundedY = Math.max(
+                ROBOT_RADIUS,
+                Math.min(CANVAS_HEIGHT - ROBOT_RADIUS, nextY)
+            );
+
+            // Horizontal collision check
+            const horizontalCollision = obstacles.some((obstacle) =>
+                checkCollision(boundedX, robot.y, obstacle)
+            );
+
+            if (!horizontalCollision) {
+                robot.x = boundedX;
+            }
+
+            // Vertical collision check
+            const verticalCollision = obstacles.some((obstacle) =>
+                checkCollision(robot.x, boundedY, obstacle)
+            );
+
+            if (!verticalCollision) {
+                robot.y = boundedY;
+            }
         }
         
         function animate(timestamp: number){
