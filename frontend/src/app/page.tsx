@@ -27,8 +27,8 @@ export default function Home() {
     }
 
     return (
-        <main className="min-h-screen bg-zinc-950 text-white p-10">
-            <div className="max-w-3xl mx-auto space-y-8">
+        <main className="min-h-screen bg-zinc-950 text-white px-4 py-10">
+            <div className="w-full max-w-[1440px] mx-auto px-6 lg:px-10 space-y-8">
 
                 <header>
                     <h1 className="text-4xl font-bold">

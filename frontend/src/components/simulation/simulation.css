@@ -1,7 +1,7 @@
-.simulation-container{
-    width: 760; 
-    /* same as CANVAS_WIDTH nhi to alignment issue */
-    margin-top: 32px;
+.simulation-container {
+    width: 100%;
+    max-width: 1440px;
+    margin: 0 auto;
     overflow: hidden;
     border: 1px solid #272e29;
     border-radius: 12px;
@@ -61,13 +61,6 @@
 .controls-heading span {
     font-size: 11px;
     color: #929b94;
-}
-
-.controls-layout {
-    display: flex;
-    align-items: center;
-    justify-content: space-around;
-    gap: 24px;
 }
 
 .direction-pad {
@@ -130,31 +123,11 @@
     background: #18201a;
     color: #dce7dd;
     cursor: pointer;
+    width: 100%;
 }
 
 .reset-button:hover {
     background: #263229;
-}
-
-@media (max-width: 520px) {
-    .controls-layout {
-        flex-direction: column;
-        align-items: stretch;
-    }
-
-    .reset-button {
-        width: 100%;
-    }
-
-    .controls-heading {
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 6px;
-    }
-}
-.telemetry-panel {
-    padding: 20px 24px;
-    border-top: 1px solid #272e29;
 }
 
 .telemetry-heading {
@@ -189,12 +162,6 @@
     color: #dd2626;
 }
 
-.telemetry-grid {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 16px;
-}
-
 .telemetry-item {
     display: flex;
     flex-direction: column;
@@ -214,8 +181,216 @@
     font-variant-numeric: tabular-nums;
 }
 
-@media (max-width: 520px) {
-    .telemetry-grid {
+.simulation-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 320px;
+    align-items: stretch;
+    width: 100%;
+}
+
+.simulation-stage {
+    min-width: 0;
+    width: 100%;
+}
+
+.robot-canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
+.simulation-sidebar {
+    min-width: 0;
+    border-left: 1px solid #272e29;
+    display: flex;
+    flex-direction: column;
+}
+
+.simulation-sidebar .telemetry-panel {
+    border-top: none;
+    border-bottom: 1px solid #272e29;
+}
+
+.simulation-sidebar .telemetry-grid {
+    grid-template-columns: 1fr;
+}
+
+.simulation-sidebar .controls-layout {
+    flex-direction: column;
+    align-items: center;
+}
+
+.simulation-sidebar .reset-button {
+    width: 100%;
+}
+
+/* responsiveness */
+@media (max-width: 700px) {
+    .simulation-body {
         grid-template-columns: 1fr;
+    }
+
+    .simulation-sidebar {
+        border-left: none;
+        border-top: 1px solid #272e29;
+    }
+
+    .simulation-sidebar .telemetry-grid {
+        grid-template-columns: repeat(3, 1fr);
+    }
+
+    .simulation-sidebar .controls-layout {
+        flex-direction: row;
+        justify-content: space-between;
+    }
+
+    .simulation-sidebar .reset-button {
+        width: auto;
+    }
+}
+
+@media (max-width: 480px) {
+    .simulation-sidebar .telemetry-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .simulation-sidebar .controls-layout {
+        flex-direction: column;
+    }
+
+    .simulation-sidebar .reset-button {
+        width: 100%;
+    }
+}
+/* Sidebar layout */
+.simulation-sidebar {
+    min-width: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    border-left: 1px solid #272e29;
+    background: #0b0f0d;
+}
+
+/* Telemetry spacing */
+.simulation-sidebar .telemetry-panel {
+    padding: 28px 26px;
+    border-top: none;
+    border-bottom: 1px solid #272e29;
+}
+
+.simulation-sidebar .telemetry-heading {
+    margin-bottom: 26px;
+    gap: 12px;
+}
+
+.simulation-sidebar .telemetry-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 26px 16px;
+}
+
+.simulation-sidebar .telemetry-item {
+    gap: 9px;
+}
+
+.simulation-sidebar .telemetry-item:last-child {
+    grid-column: 1 / -1;
+}
+
+.simulation-sidebar .telemetry-item strong {
+    font-size: 17px;
+}
+
+/* Manual controls spacing */
+.simulation-sidebar .robot-controls {
+    padding: 28px 26px;
+}
+
+.simulation-sidebar .controls-heading {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    margin-bottom: 28px;
+}
+
+.simulation-sidebar .controls-heading span {
+    line-height: 1.5;
+}
+
+.simulation-sidebar .controls-layout {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 26px;
+}
+
+.simulation-sidebar .direction-pad {
+    gap: 8px;
+}
+
+.simulation-sidebar .direction-middle {
+    gap: 8px;
+}
+
+.simulation-sidebar .direction-pad button {
+    width: 48px;
+    height: 44px;
+}
+
+.simulation-sidebar .direction-pad .stop-button {
+    width: 64px;
+}
+
+.simulation-sidebar .reset-button {
+    width: 100%;
+    min-height: 44px;
+}
+
+/* Responsive layout */
+@media (max-width: 700px) {
+    .simulation-sidebar {
+        border-left: none;
+        border-top: 1px solid #272e29;
+    }
+
+    .simulation-sidebar .telemetry-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 16px;
+    }
+
+    .simulation-sidebar .telemetry-item:last-child {
+        grid-column: auto;
+    }
+
+    .simulation-sidebar .controls-heading {
+        flex-direction: row;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    .simulation-sidebar .controls-layout {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+    }
+
+    .simulation-sidebar .reset-button {
+        width: auto;
+    }
+}
+
+@media (max-width: 480px) {
+    .simulation-sidebar .telemetry-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .simulation-sidebar .controls-layout {
+        flex-direction: column;
+    }
+
+    .simulation-sidebar .reset-button {
+        width: 100%;
     }
 }

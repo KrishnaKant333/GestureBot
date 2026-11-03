@@ -387,6 +387,7 @@ export default function RobotCanvas(){
 
             drawEnvironment(context, robotRef.current);
 
+            // update telemetry every 100 ms
             if(timestamp - lastTelemetryUpdate >= 100){
                 const robot = robotRef.current;
                 const controls = controlsRef.current;
@@ -409,6 +410,7 @@ export default function RobotCanvas(){
                     x: robot.x,
                     y: robot.y,
                     angle: ((robot.angle*180/Math.PI)%360 + 360)%360,
+                    // first mod 360 for range, + 360 to eat up negative angles, last mod 360 for range again if broken in adding
                     status,
                 });
                 lastTelemetryUpdate = timestamp;
@@ -437,6 +439,7 @@ export default function RobotCanvas(){
     
     return(
         <div className="simulation-container">
+            {/* header */}
             <div className="simulation-header">
                 <div>
                     <h2>Robot Simulation</h2>
@@ -446,106 +449,116 @@ export default function RobotCanvas(){
                     SIMULATION
                 </span>
             </div>
-            <canvas
-                ref={canvasRef}
-                width={CANVAS_WIDTH}
-                height={CANVAS_HEIGHT}
-                className="robot-canvas"
-                aria-label="2D robot simulation environment"
-            />
-            <div className="telemetry-panel">
-                <div className="telemetry-heading">
-                    <h3>Robot Telemetry</h3>
-                    <span
-                        className={`telemetry-status ${telemetry.status.toLowerCase()}`}
-                    >
-                        {telemetry.status}
-                    </span>
-                </div>
-                <div className="telemetry-grid">
-                    <div className="telemetry-item">
-                        <span>Position X</span>
-                        <strong>{telemetry.x.toFixed(1)} px</strong>
-                    </div>
-                    <div className="telemetry-item">
-                        <span>Position Y</span>
-                        <strong>{telemetry.y.toFixed(1)} px</strong>
-                    </div>
-                    <div className="telemetry-item">
-                        <span>Orientation</span>
-                        <strong>{telemetry.angle.toFixed(1)} deg</strong>
-                    </div>
-                </div>
-            </div>
 
-            <div className="robot-controls">
-                <div className="controls-heading">
-                    <h3>Manual Controls</h3>
-                    <span>WASD / Arrow Keys supported</span>
-                </div>
-                <div className="controls-layout">
-                    <div className="direction-pad">
-                        <button
-                            onPointerDown={() => setControl("forward", true)}
-                            onPointerUp={() => setControl("forward", false)}
-                            onPointerLeave={() => setControl("forward", false)}
-                            onPointerCancel={() => setControl("forward", false)}
-                            aria-label="Move forward"
-                        >
-                            ↑
-                        </button>
-                        <div className="direction-middle">
+            {/* canvas */}
+            <div className="simulation-body">
+                <div className="simulation-stage">
+                    <canvas
+                        ref={canvasRef}
+                        width={CANVAS_WIDTH}
+                        height={CANVAS_HEIGHT}
+                        className="robot-canvas"
+                        aria-label="2D robot simulation environment"
+                        />
+                </div> 
+                {/* telemetry */}
+                <aside className="simulation-sidebar">
+                    <div className="telemetry-panel">
+                        <div className="telemetry-heading">
+                            <h3>Robot Telemetry</h3>
+                            <span
+                                className={`telemetry-status ${telemetry.status.toLowerCase()}`}
+                            >
+                                {telemetry.status}
+                            </span>
+                        </div>
+                        <div className="telemetry-grid">
+                            <div className="telemetry-item">
+                                <span>Position X</span>
+                                <strong>{telemetry.x.toFixed(1)} px</strong>
+                            </div>
+                            <div className="telemetry-item">
+                                <span>Position Y</span>
+                                <strong>{telemetry.y.toFixed(1)} px</strong>
+                            </div>
+                            <div className="telemetry-item">
+                                <span>Orientation</span>
+                                <strong>{telemetry.angle.toFixed(1)} deg</strong>
+                            </div>
+                        </div>
+                    </div>
+
+        {/* control panel */}
+                    <div className="robot-controls">
+                        <div className="controls-heading">
+                            <h3>Manual Controls</h3>
+                            <span>WASD / Arrow Keys supported</span>
+                        </div>
+                        <div className="controls-layout">
+                            <div className="direction-pad">
+                                <button
+                                    onPointerDown={() => setControl("forward", true)}
+                                    onPointerUp={() => setControl("forward", false)}
+                                    onPointerLeave={() => setControl("forward", false)}
+                                    onPointerCancel={() => setControl("forward", false)}
+                                    aria-label="Move forward"
+                                >
+                                    ↑
+                                </button>
+                                <div className="direction-middle">
+                                    <button
+                                        onPointerDown={() => setControl("left", true)}
+                                        onPointerUp={() => setControl("left", false)}
+                                        onPointerLeave={() => setControl("left", false)}
+                                        onPointerCancel={() => setControl("left", false)}
+                                        aria-label="Turn left"
+                                    >
+                                        ←
+                                    </button>
+                                    <button
+                                        onClick={stopRobot}
+                                        className={`stop-button ${emergencyStopped ? "active" : ""}`}
+                                        aria-label="Emergency stop"
+                                        aria-pressed={emergencyStopped}
+                                    >
+                                        {emergencyStopped ? "STOPPED" : "STOP"}
+                                    </button>
+                                    <button 
+                                        onClick={resumeRobot}
+                                        className="stop-button"
+                                        aria-label="Emergency stop"
+                                    >
+                                        Resume
+                                    </button>
+                                    <button
+                                        onPointerDown={() => setControl("right", true)}
+                                        onPointerUp={() => setControl("right", false)}
+                                        onPointerLeave={() => setControl("right", false)}
+                                        onPointerCancel={() => setControl("right", false)}
+                                        aria-label="Turn right"
+                                    >
+                                        →
+                                    </button>
+                                </div>
+                                <button
+                                    onPointerDown={() => setControl("backward", true)}
+                                    onPointerUp={() => setControl("backward", false)}
+                                    onPointerLeave={() => setControl("backward", false)}
+                                    onPointerCancel={() => setControl("backward", false)}
+                                    aria-label="Move backward"
+                                >
+                                    ↓
+                                </button>
+                            </div>
                             <button
-                                onPointerDown={() => setControl("left", true)}
-                                onPointerUp={() => setControl("left", false)}
-                                onPointerLeave={() => setControl("left", false)}
-                                onPointerCancel={() => setControl("left", false)}
-                                aria-label="Turn left"
-                            >
-                                ←
-                            </button>
-                            <button
-                                onClick={stopRobot}
-                                className={`stop-button ${emergencyStopped ? "active" : ""}`}
-                                aria-label="Emergency stop"
-                                aria-pressed={emergencyStopped}
-                            >
-                                {emergencyStopped ? "STOPPED" : "STOP"}
-                            </button>
-                            <button 
-                                onClick={resumeRobot}
-                                className="stop-button"
-                                aria-label="Emergency stop"
-                            >
-                                Resume
-                            </button>
-                            <button
-                                onPointerDown={() => setControl("right", true)}
-                                onPointerUp={() => setControl("right", false)}
-                                onPointerLeave={() => setControl("right", false)}
-                                onPointerCancel={() => setControl("right", false)}
-                                aria-label="Turn right"
-                            >
-                                →
+                                onClick={resetRobot}
+                                className="reset-button"
+                                >
+                                Reset Simulation
                             </button>
                         </div>
-                        <button
-                            onPointerDown={() => setControl("backward", true)}
-                            onPointerUp={() => setControl("backward", false)}
-                            onPointerLeave={() => setControl("backward", false)}
-                            onPointerCancel={() => setControl("backward", false)}
-                            aria-label="Move backward"
-                        >
-                            ↓
-                        </button>
                     </div>
-                    <button
-                        onClick={resetRobot}
-                        className="reset-button"
-                    >
-                        Reset Simulation
-                    </button>
-                </div>
+                </aside>
             </div>
         </div>
     );
