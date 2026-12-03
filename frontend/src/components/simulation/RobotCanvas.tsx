@@ -2,6 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import "./simulation.css";
+import { 
+    applyRobotCommand,
+} from "@/lib/robot/commands";
+
+import type {
+    RobotCommand,
+    RobotControls,
+} from "@/lib/robot/types";
 
 type RobotState = {
     x: number;
@@ -9,13 +17,6 @@ type RobotState = {
     angle: number;
     speed: number;
 };
-
-type ControlKeys = {
-    forward: boolean;
-    backward: boolean;
-    left: boolean;
-    right: boolean;
-}
 
 type Obstacle = {
     x: number;
@@ -180,7 +181,7 @@ export default function RobotCanvas(){
     const emergencyStopRef = useRef(false);
     const [emergencyStopped, setEmergencyStopped] = useState(false);
 
-    const controlsRef = useRef<ControlKeys>({
+    const controlsRef = useRef<RobotControls>({
         forward: false,
         backward: false,
         left: false,
@@ -195,14 +196,28 @@ export default function RobotCanvas(){
     });
 
     function setControl(
-        control: keyof ControlKeys,
+        control: keyof RobotControls,
         pressed: boolean
     ) {
         if (emergencyStopRef.current && pressed) {
             return;
         }
 
-        controlsRef.current[control] = pressed;
+        const commandMap : Record<
+        keyof RobotControls,
+        RobotCommand
+        > = {
+            forward: "FORWARD",
+            backward: "BACKWARD",
+            left: "TURN_LEFT",
+            right: "TURN_RIGHT",
+        };
+
+        applyRobotCommand(
+            controlsRef.current,
+            commandMap[control],
+            pressed
+        );
     }
 
     function stopRobot(){
@@ -260,19 +275,19 @@ export default function RobotCanvas(){
             }
 
             if(key == "w" || key == "arrowup"){
-                controls.forward = true;
+                applyRobotCommand(controls, "FORWARD", true);
             }
 
             if(key == "s" || key == "arrowdown"){
-                controls.backward = true;
+                applyRobotCommand(controls, "BACKWARD", true);
             }
 
             if(key == "a" || key == "arrowleft"){
-                controls.left = true;
+                applyRobotCommand(controls, "TURN_LEFT", true);
             }
 
             if(key == "d" || key == "arrowright"){
-                controls.right = true;
+                applyRobotCommand(controls, "TURN_RIGHT", true);
             }
         }
 
@@ -281,19 +296,19 @@ export default function RobotCanvas(){
             const key = event.key.toLowerCase();
 
             if(key == "w" || key == "arrowup"){
-                controls.forward = false;
+                applyRobotCommand(controls, "FORWARD", false);
             }
 
             if(key == "s" || key == "arrowdown"){
-                controls.backward = false;
+                applyRobotCommand(controls, "BACKWARD", false);
             }
 
             if(key == "a" || key == "arrowleft"){
-                controls.left = false;
+                applyRobotCommand(controls, "TURN_LEFT", false);
             }
 
             if(key == "d" || key == "arrowright"){
-                controls.right = false;
+                applyRobotCommand(controls, "TURN_RIGHT", false);
             }
         }
 
