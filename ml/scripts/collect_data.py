@@ -3,6 +3,8 @@ from pathlib import Path
 
 import cv2
 
+import time
+
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DATASET_DIRECTORY = PROJECT_ROOT / "dataset"
 
@@ -39,13 +41,20 @@ def main():
         default=0,
         help="Camera device index (default: 0)"
     )
+    parser.add_argument(
+        "--session",
+        type=str,
+        default="session1",
+        help="Dataset recording session identifier"
+    )
     args = parser.parse_args()
+    session_id = args.session
     create_dataset_directories()
-    camera = cv2.VideoCapture(args.camera)
+    camera = cv2.VideoCapture(args.camera, cv2.CAP_DSHOW)
     if not camera.isOpened():
-        print(f"Error: Could not open camera index {args.camera}.")
-        print(f"Try another index, such as --camera 1.")
-        return
+        print("DirectShow failed. Trying default camera backend...")
+        camera.release()
+        camera = cv2.VideoCapture(args.camera)
 
     camera.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
     camera.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
@@ -63,15 +72,40 @@ def main():
     print("SPACE - Capture Image")
     print("Q - Quit\n")
 
+    consecutive_failures = 0
+    MAX_CAMERA_FAILURES = 30
+
+    capture_active = False
+    capture_interval = 0.35
+    next_capture_time = 0
+
+    SESSION_TARGET = 100
+    session_capture_count = 0
     while True:
         success, frame = camera.read()
 
         if not success:
-            print("Error : Unable to read camera frame.")
-            break
+            consecutive_failures += 1
+            print(
+                f"Camera read failed: "
+                f"{consecutive_failures}/{MAX_CAMERA_FAILURES}"
+            )
 
-        frame = cv2.flip(frame, 1)
+            key = cv2.waitKey(100) & 0xFF
+            if key == ord("q"):
+                print("Collector stopped by user.")
+                break
+
+            if consecutive_failures >= MAX_CAMERA_FAILURES:
+                print("Camera unavailable. Stopping collector.")
+                break
+
+            continue
+
+        consecutive_failures = 0
+
         capture_frame = frame.copy()
+        frame = cv2.flip(frame, 1)
 
         cv2.putText(
             frame,
@@ -121,20 +155,39 @@ def main():
             print(f"Selected gesture: {selected_gesture}")
 
         elif key == ord(" ") and selected_gesture is not None:
+            if not capture_active:
+                capture_active = True
+                session_capture_count = 0
+                next_capture_time = time.time()
+
+                print(f"Starting capture: {selected_gesture}")
+
+        elif key == ord(" ") and selected_gesture is None:
+            print("Select a gesture class first")
+
+        if capture_active and time.time() >= next_capture_time:
             folder = DATASET_DIRECTORY / selected_gesture
-            image_number = get_image_count(selected_gesture) + 1
-
-            filename = f"{selected_gesture}_{image_number:04d}.jpg"
-            image_path = folder / filename
-
+            image_number = session_capture_count + 1
+            filename = (f"{session_id}_{selected_gesture}_{image_number:04d}.jpg")
+            image_path = folder/filename
             saved = cv2.imwrite(str(image_path), capture_frame)
 
             if saved:
-                print(f"Saved: {image_path}")
-            else:
-                print(f"Failed to save : {image_path}")
-        elif key == ord(" ") and selected_gesture is None:
-            print("Select a gesture class first")
+                session_capture_count += 1
+                print(
+                    f"{selected_gesture} : "
+                    f"{session_capture_count}/{SESSION_TARGET}"
+                )
+
+            next_capture_time = time.time() + capture_interval
+            if session_capture_count >= SESSION_TARGET:
+                capture_active = False
+                print(f"Finished Collecting {selected_gesture}.")
+
+        if key in GESTURES:
+            capture_active = False
+            selected_gesture = GESTURES[key]
+            print(f"Selected gesture: {selected_gesture}")
 
     camera.release()
     cv2.destroyAllWindows()

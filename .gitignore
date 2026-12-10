@@ -86,3 +86,8 @@ Desktop.ini
 *.tmp
 *.bak
 *.orig
+
+# ---------- Dataset Image files ----------
+*.jpg
+*.jpeg
+*.png
