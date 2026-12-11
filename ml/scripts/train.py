@@ -27,17 +27,19 @@ CLASSES = [
 
 IMAGE_SIZE = 128
 BATCH_SIZE = 16
-EPOCHS = 20
+EPOCHS = 30
 LEARNING_RATE = 0.001
-PATIENCE = 5
+PATIENCE = 7
+
+WEIGHT_DECAY = 0.0001
 
 DEVICE = torch.device(
     "cuda" if torch.cuda.is_available() else "cpu"
 )
 
-MANIFEST_PATH = PROJECT_ROOT / "dataset_split.json"
+MANIFEST_PATH = PROJECT_ROOT / "dataset" / "dataset_split.json"
 MODEL_DIR = PROJECT_ROOT / "models"
-MODEL_PATH = PROJECT_ROOT / "gesture_cnn.pth"
+MODEL_PATH = MODEL_DIR / "gesture_cnn.pth"
 PLOT_PATH = MODEL_DIR / "training_history.png"
 
 # cpu thread limit 
@@ -77,13 +79,20 @@ class GestureDataset(Dataset):
 
 train_transform = transforms.Compose([
     transforms.Resize((IMAGE_SIZE, IMAGE_SIZE)),
-    transforms.RandomRotation(8),
+
+    transforms.RandomAffine(
+        degrees=10,
+        translate=(0.08,0.08),
+        scale=(0.90,1.10),
+    ),
+    
     transforms.ColorJitter(
-        brightness=0.15,
-        contrast=0.15,
-        saturation=0.10,
+        brightness=0.20,
+        contrast=0.20,
+        saturation=0.15,
     ),
     transforms.ToTensor(),
+
     transforms.Normalize(
         mean = [0.5, 0.5, 0.5],
         std = [0.5, 0.5, 0.5],
@@ -193,6 +202,15 @@ def main():
     optimizer = torch.optim.Adam(
         model.parameters(),
         lr = LEARNING_RATE,
+        weight_decay=WEIGHT_DECAY,
+    )
+
+    scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
+        optimizer,
+        mode="min",
+        factor=0.5,
+        patience=2,
+        min_lr=0.00001,
     )
 
     best_validation_loss = float("inf")
@@ -221,6 +239,8 @@ def main():
             criterion,
         )
 
+        scheduler.step(validation_loss)
+
         history["train_loss"].append(train_loss)
         history["validation_loss"].append(validation_loss)
         history["train_accuracy"].append(train_accuracy)
@@ -243,7 +263,7 @@ def main():
                     "model_state_dict":model.state_dict(),
                     "classes":CLASSES,
                     "image_size": IMAGE_SIZE,
-                    "validaiton_loss": best_validation_loss
+                    "validation_loss": best_validation_loss
                 },
                 MODEL_PATH,
             )

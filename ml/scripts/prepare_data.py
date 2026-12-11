@@ -4,7 +4,7 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DATASET_DIR = PROJECT_ROOT / "dataset"
-OUTPUT_FILE = PROJECT_ROOT / "dataset_split.json"
+OUTPUT_FILE = DATASET_DIR / "dataset_split.json"
 
 CLASSES = [
     "stop",
@@ -18,9 +18,9 @@ CLASSES = [
 VALID_EXTENSIONS = {".jpg", ".jpeg", ".png"}
 
 SPLITS = {
-    "train" : "session1",
-    "validate" : "session2",
-    "test" : "session3",
+    "train" : ["session1", "session2", "session3"],
+    "validate" : ["session5", "session6", "session7"],
+    "test" : "session4",
 }
 
 def main():
@@ -49,8 +49,8 @@ def main():
 
             split_name = next(
                 (
-                    name for name, session_id in SPLITS.items()
-                    if session == session_id
+                    name for name, session_ids in SPLITS.items()
+                    if session in session_ids
                 ),
                 None,
             )
@@ -111,6 +111,31 @@ def main():
 
         print(f"\nManifest saved: {OUTPUT_FILE}")
         print("Dataset Audit successful")
+
+        assert len(manifest["train"]) > 0
+        assert len(manifest["validate"]) > 0
+        assert len(manifest["test"]) > 0
+
+        train_sessions = {
+            item["session"] for item in manifest["train"]
+        }
+        validation_sessions = {
+            item["session"] for item in manifest["validate"]
+        }
+        test_sessions = {
+            item["session"] for item in manifest["test"]
+        }
+        assert train_sessions == {
+            "session1", "session2", "session3"
+        }
+        assert validation_sessions == {
+            "session5", "session6", "session7"
+        }
+        assert test_sessions == {"session4"}
+
+        assert train_sessions.isdisjoint(validation_sessions)
+        assert train_sessions.isdisjoint(test_sessions)
+        assert validation_sessions.isdisjoint(test_sessions)
 
 if __name__ == "__main__":
     main()
