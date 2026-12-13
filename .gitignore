@@ -98,3 +98,46 @@ ml/dataset/stop/*
 
 ml/models/dataset_inspection/*
 ml/models/preprocessing_preview/*
+
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Local datasets
+/ml/dataset/*
+!/ml/dataset/dataset_split.json
+
+# Training outputs
+/ml/runs/
+/ml/outputs/
+
+# Model weights and checkpoints
+/ml/models/**/*.pth
+/ml/models/**/*.pt
+/ml/models/**/*.ckpt
+/ml/models/**/*.onnx
+
+# Generated plots and temporary evaluation outputs
+/ml/models/**/training_history*.png
+
+# IDE and operating system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
