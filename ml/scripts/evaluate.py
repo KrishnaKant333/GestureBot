@@ -1,192 +1,224 @@
+
 import json
 import sys
 from pathlib import Path
 
 import matplotlib.pyplot as plt
+import numpy as np
 import torch
-import torch.nn as nn
-from PIL import Image
-from torch.utils.data import Dataset, DataLoader
-from torchvision import transforms
 
+from PIL import Image
 from sklearn.metrics import (
+    accuracy_score,
     classification_report,
     confusion_matrix,
     ConfusionMatrixDisplay,
 )
-
-from data_transforms import GestureCrop
+from torch.utils.data import Dataset, DataLoader
+from torchvision import transforms
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from models.gesture_cnn import GestureCNN
 
-# config
 
-DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+# ============================================================
+# CONFIGURATION
+# ============================================================
 
-MODEL_PATH = Path("models/v4/gesture_cnn_v4.pth")
-MANIFEST_PATH = PROJECT_ROOT / "dataset" / "dataset_split.json"
-OUTPUT_DIR = Path("models/v4/evaluation/")
+DEVICE = torch.device(
+    "cuda" if torch.cuda.is_available() else "cpu"
+)
+
+CLASSES = [
+    "stop",
+    "backward",
+    "forward",
+    "left",
+    "right",
+    "neutral",
+]
+
+MODEL_PATH = PROJECT_ROOT / "models/v5/gesture_cnn_v5.pth"
+MANIFEST_PATH = PROJECT_ROOT / "dataset/dataset_split.json"
+
+OUTPUT_DIR = PROJECT_ROOT / "models/v5/evaluation"
+OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 BATCH_SIZE = 16
-torch.set_num_threads(2)
 
-# Dataset
+
+# ============================================================
+# DATASET
+# ============================================================
 
 class GestureTestDataset(Dataset):
-    def __init__(self, records, classes, transform=None):
+
+    def __init__(self, records, image_size):
         self.records = records
-        self.transform = transform
+
+        self.transform = transforms.Compose([
+            transforms.Resize((image_size, image_size)),
+            transforms.ToTensor(),
+            transforms.Normalize(
+                mean=[0.5, 0.5, 0.5],
+                std=[0.5, 0.5, 0.5],
+            ),
+        ])
 
         self.class_to_index = {
-            name: index 
-            for index, name in enumerate(classes)
+            name: index
+            for index, name in enumerate(CLASSES)
         }
 
     def __len__(self):
         return len(self.records)
 
     def __getitem__(self, index):
+
         record = self.records[index]
 
         image_path = PROJECT_ROOT / record["image"]
 
-        with Image.open(image_path) as img:
-            image = img.convert("RGB")
-
-        if self.transform:
-            image = self.transform(image)
+        image = Image.open(image_path).convert("RGB")
+        image = self.transform(image)
 
         label = self.class_to_index[record["label"]]
 
         return image, label
 
+
+# ============================================================
+# EVALUATION
+# ============================================================
+
 def main():
-    print(f"\nGesture Bot final model evaluation")
-    print("="*45)
+
+    print("\nGESTUREBOT V5 — FINAL TEST EVALUATION")
+    print("=" * 55)
 
     if not MODEL_PATH.exists():
-        raise FileNotFoundError("Trained model checkpoint not found")
+        raise FileNotFoundError(MODEL_PATH)
 
     if not MANIFEST_PATH.exists():
-        raise FileNotFoundError("Dataset Manifest not found.")
-
-    checkpoint = torch.load(
-        MODEL_PATH,
-        map_location = DEVICE,
-    )
-
-    classes = checkpoint["classes"]
-    image_size = checkpoint["image_size"]
-
-    model = GestureCNN(
-        num_classes=len(classes)
-    ).to(DEVICE)
-
-    model.load_state_dict(checkpoint["model_state_dict"])
-    model.eval()
-
-    print(f"Device : {DEVICE}")
-    print(f"Model input size : {image_size}x{image_size}")
+        raise FileNotFoundError(MANIFEST_PATH)
 
     manifest = json.loads(
         MANIFEST_PATH.read_text(encoding="utf-8")
     )
 
-    test_records = manifest["test"]
-
-    test_transform = transforms.Compose([
-        GestureCrop(),
-        
-        transforms.Resize((image_size,image_size)),
-        transforms.ToTensor(),
-        transforms.Normalize(
-            mean=[0.5,0.5,0.5],
-            std=[0.5,0.5,0.5],
-        ),
-    ])
-
-    test_dataset = GestureTestDataset(
-        test_records,
-        classes,
-        test_transform,
+    checkpoint = torch.load(
+        MODEL_PATH,
+        map_location=DEVICE,
+        weights_only=True,
     )
 
-    test_loader = DataLoader(
-        test_dataset,
+    classes = checkpoint["classes"]
+    image_size = checkpoint["image_size"]
+
+    if classes != CLASSES:
+        raise ValueError("Model class order does not match evaluator.")
+
+    test_records = manifest["test"]
+
+    if len(test_records) != 600:
+        raise ValueError(
+            f"Expected 600 test images, found {len(test_records)}"
+        )
+
+    test_sessions = {
+        record["session"] for record in test_records
+    }
+
+    if test_sessions != {"session11"}:
+        raise ValueError(
+            f"Expected only session11 in test set, found {test_sessions}"
+        )
+
+    print(f"Device: {DEVICE}")
+    print(f"Image size: {image_size}x{image_size}")
+    print(f"Model: {MODEL_PATH}")
+    print(f"Test images: {len(test_records)}")
+    print(f"Test sessions: {test_sessions}")
+
+    dataset = GestureTestDataset(
+        test_records,
+        image_size,
+    )
+
+    loader = DataLoader(
+        dataset,
         batch_size=BATCH_SIZE,
         shuffle=False,
         num_workers=0,
     )
 
-    criterion = nn.CrossEntropyLoss()
+    model = GestureCNN(
+        num_classes=len(CLASSES)
+    ).to(DEVICE)
 
-    all_predictions = []
+    model.load_state_dict(
+        checkpoint["model_state_dict"]
+    )
+
+    model.eval()
+
     all_labels = []
+    all_predictions = []
 
-    total_loss = 0.0
-    total_correct = 0
-    total = 0
+    with torch.no_grad():
 
-    # evaluate without updating model weights,
+        for images, labels in loader:
 
-    with torch.inference_mode():
-        for images, labels in test_loader:
             images = images.to(DEVICE)
-            labels = labels.to(DEVICE)
 
             outputs = model(images)
-            loss = criterion(outputs, labels)
 
             predictions = outputs.argmax(dim=1)
 
-            total_loss += loss.item() * images.size(0)
-            total_correct += (predictions == labels).sum().item()
-            total += labels.size(0)
+            all_labels.extend(labels.numpy().tolist())
+            all_predictions.extend(predictions.cpu().numpy().tolist())
 
-            all_predictions.extend(predictions.cpu().tolist())
-            all_labels.extend(labels.cpu().tolist())
-
-    accuracy = total_correct / total
-    average_loss = total_loss / total
-
-    print("\nFinal test results:")
-    print("-"*45)
-    print(f"Test images : {total}")
-    print(f"Test loss : {average_loss:.4f}")
-    print(f"Test accuracy : {accuracy*100:.2f}%")
-
-    #Classification report
-
-    print("\nClassification report")
-    print("-" * 60)
+    accuracy = accuracy_score(
+        all_labels,
+        all_predictions,
+    )
 
     report = classification_report(
         all_labels,
         all_predictions,
-        labels = list(range(len(classes))),
-        target_names=classes,
-        digits=4,
+        labels=list(range(len(CLASSES))),
+        target_names=CLASSES,
+        output_dict=True,
         zero_division=0,
     )
 
-    print(report)
+    print("\nCLASSIFICATION REPORT")
+    print("-" * 55)
 
-    # Cnfussion matrix
+    print(
+        classification_report(
+            all_labels,
+            all_predictions,
+            labels=list(range(len(CLASSES))),
+            target_names=CLASSES,
+            zero_division=0,
+        )
+    )
 
+    print(f"FINAL TEST ACCURACY: {accuracy * 100:.2f}%")
+
+    # Confusion matrix.
     matrix = confusion_matrix(
         all_labels,
         all_predictions,
-        labels=list(range(len(classes))),
+        labels=list(range(len(CLASSES))),
     )
-
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
     display = ConfusionMatrixDisplay(
         confusion_matrix=matrix,
-        display_labels=classes,
+        display_labels=CLASSES,
     )
 
     fig, ax = plt.subplots(figsize=(9, 7))
@@ -198,42 +230,37 @@ def main():
         colorbar=False,
     )
 
-    plt.title("GestureBot - Session 4 Test Confusion Matrix")
-    plt.xticks(rotation=35, ha="right")
+    plt.title("GestureBot V5 — Session11 Confusion Matrix")
+    plt.xticks(rotation=30)
     plt.tight_layout()
 
-    confusion_path = OUTPUT_DIR / "confusion_matrix.png"
+    matrix_path = OUTPUT_DIR / "confusion_matrix_v5.png"
 
-    plt.savefig(confusion_path, dpi=150)
+    plt.savefig(matrix_path, dpi=150)
     plt.close()
 
-    # Save numeric result
-
+    # Save evaluation results.
     results = {
-        "test_images": total,
-        "test_loss": average_loss,
-        "test_accuracy": accuracy,
-        "classes":classes,
-        "confusion_matrix":matrix.tolist(),
-        "classification_report": classification_report(
-            all_labels,
-            all_predictions,
-            labels=list(range(len(classes))),
-            target_names=classes,
-            output_dict=True,
-            zero_division=0,
-        ),
+        "model": "GestureCNN V5",
+        "test_session": "session11",
+        "test_images": len(test_records),
+        "accuracy": float(accuracy),
+        "classification_report": report,
+        "confusion_matrix": matrix.tolist(),
+        "classes": CLASSES,
     }
 
-    results_path = OUTPUT_DIR / "evaluation_results.json"
+    results_path = OUTPUT_DIR / "test_results_v5.json"
+
     results_path.write_text(
         json.dumps(results, indent=2),
         encoding="utf-8",
     )
 
-    print(f"\nConfusion matrix : {confusion_path}")
-    print(f"Evaluation results : {results_path}")
-    print(f"\nEvaluation Completed.")
+    print("\nEVALUATION COMPLETED")
+    print(f"Results: {results_path}")
+    print(f"Confusion matrix: {matrix_path}")
+
 
 if __name__ == "__main__":
     main()

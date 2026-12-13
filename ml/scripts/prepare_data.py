@@ -1,5 +1,5 @@
 import json
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -18,14 +18,16 @@ CLASSES = [
 VALID_EXTENSIONS = {".jpg", ".jpeg", ".png"}
 
 SPLITS = {
-    "train" : ["session1", "session2", "session3"],
-    "validate" : ["session5", "session6", "session7"],
-    "test" : "session4",
+    "train": [f"session{i}" for i in range(1, 8)],
+    "validate": [f"session{i}" for i in range(8, 11)],
+    "test": ["session11"],
 }
+
+IMAGES_PER_CLASS_PER_SESSION = 100
 
 def main():
     manifest = defaultdict(list)
-    counts = defaultdict(lambda: defaultdict(int))
+    session_counts = defaultdict(Counter)
     errors = []
 
     for class_name in CLASSES:
@@ -36,13 +38,16 @@ def main():
             continue
 
         for image_path in sorted(class_dir.iterdir()):
+            if not image_path.is_file():
+                continue
+
             if image_path.suffix.lower() not in VALID_EXTENSIONS:
                 continue
 
             parts = image_path.stem.split("_")
 
             if len(parts) < 3:
-                errors.appned(f"Invalid filename: {image_path.name}")
+                errors.append(f"Invalid filename: {image_path.name}")
                 continue
 
             session = parts[0]
@@ -69,73 +74,119 @@ def main():
                 "session" : session,
             })
 
-            counts[split_name][class_name] += 1
+            session_counts[session][class_name] += 1
 
-    print("\nGESTUREBOT DATASET AUDIT")
-    print("=" * 55)
-
-    for split_name in SPLITS:
-        print(f"\n{split_name.upper()}")
-
-        total = 0
-
-        for class_name in CLASSES:
-            count = counts[split_name][class_name]
-            total += count
-            print(f"{class_name:12} {count:5}")
-
-        print(f"{'TOTAL':12} {total:5}")
-
-        if errors:
-            print("\nDATSET ERRORS: ")
-            for error in errors:
-                print(" -", error)
-
-        missing = [
-            f"{split}/{class_name}"
-            for split in SPLITS
-            for class_name in CLASSES
-            if counts[split][class_name] == 0
+    expected_sessions = [
+            session
+            for sessions in SPLITS.values()
+            for session in sessions
         ]
 
-        if errors or missing:
-            print("\nDataset is incomplete. Fix the issues before training.")
-            if missing:
-                print("Missing class/sessions combinations:", missing)
-            return
-        
-        OUTPUT_FILE.write_text(
-            json.dumps(manifest, indent=2),
-            encoding="utf-8",
+    for session in expected_sessions:
+        for class_name in CLASSES:
+            actual = session_counts[session][class_name]
+
+            if actual != IMAGES_PER_CLASS_PER_SESSION:
+                errors.append(
+                    f"{session}/{class_name}: "
+                    f"expected {IMAGES_PER_CLASS_PER_SESSION}, "
+                    f"found {actual}"
+                )
+
+    # Print session distribution.
+    print("\nSESSION DISTRIBUTION")
+    print("-" * 60)
+
+    for session in expected_sessions:
+        total = sum(session_counts[session].values())
+
+        print(
+            f"{session:12} "
+            f"{total:5} images | "
+            f"{dict(session_counts[session])}"
         )
 
-        print(f"\nManifest saved: {OUTPUT_FILE}")
-        print("Dataset Audit successful")
+    # Print split totals.
+    print("\nSPLIT SUMMARY")
+    print("-" * 60)
 
-        assert len(manifest["train"]) > 0
-        assert len(manifest["validate"]) > 0
-        assert len(manifest["test"]) > 0
+    expected_totals = {
+        "train": 4200,
+        "validate": 1800,
+        "test": 600,
+    }
 
-        train_sessions = {
-            item["session"] for item in manifest["train"]
-        }
-        validation_sessions = {
-            item["session"] for item in manifest["validate"]
-        }
-        test_sessions = {
-            item["session"] for item in manifest["test"]
-        }
-        assert train_sessions == {
-            "session1", "session2", "session3"
-        }
-        assert validation_sessions == {
-            "session5", "session6", "session7"
-        }
-        assert test_sessions == {"session4"}
+    for split_name, expected_total in expected_totals.items():
+        records = manifest[split_name]
+        actual_total = len(records)
 
-        assert train_sessions.isdisjoint(validation_sessions)
-        assert train_sessions.isdisjoint(test_sessions)
-        assert validation_sessions.isdisjoint(test_sessions)
+        print(
+            f"{split_name.upper():12} "
+            f"{actual_total:5} / {expected_total} images"
+        )
+
+        if actual_total != expected_total:
+            errors.append(
+                f"{split_name}: expected {expected_total}, "
+                f"found {actual_total}"
+            )
+
+        counts = Counter(record["label"] for record in records)
+
+        for class_name in CLASSES:
+            expected = (
+                len(SPLITS[split_name])
+                * IMAGES_PER_CLASS_PER_SESSION
+            )
+
+            if counts[class_name] != expected:
+                errors.append(
+                    f"{split_name}/{class_name}: "
+                    f"expected {expected}, found {counts[class_name]}"
+                )
+
+    # Verify session separation.
+    session_sets = {
+        split: {record["session"] for record in manifest[split]}
+        for split in SPLITS
+    }
+
+    for split_name, expected in SPLITS.items():
+        if session_sets[split_name] != set(expected):
+            errors.append(
+                f"Incorrect sessions in {split_name}: "
+                f"{session_sets[split_name]}"
+            )
+
+    if (
+        session_sets["train"] & session_sets["validate"]
+        or session_sets["train"] & session_sets["test"]
+        or session_sets["validate"] & session_sets["test"]
+    ):
+        errors.append("Session leakage detected between splits.")
+
+    if errors:
+        print("\nDATASET VALIDATION FAILED")
+        print("=" * 60)
+
+        for error in errors:
+            print(" -", error)
+
+        print("\nManifest was NOT overwritten.")
+        return
+
+    # Save only after every validation succeeds.
+    OUTPUT_FILE.write_text(
+        json.dumps(manifest, indent=2),
+        encoding="utf-8",
+    )
+
+    print("\n" + "=" * 60)
+    print("DATASET VALIDATION PASSED")
+    print(f"Total images: {sum(expected_totals.values())}")
+    print(f"Manifest saved: {OUTPUT_FILE}")
+    print("=" * 60)
+
 
 if __name__ == "__main__":
     main()

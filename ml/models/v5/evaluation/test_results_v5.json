@@ -1,0 +1,115 @@
+{
+  "model": "GestureCNN V5",
+  "test_session": "session11",
+  "test_images": 600,
+  "accuracy": 0.605,
+  "classification_report": {
+    "stop": {
+      "precision": 0.55625,
+      "recall": 0.89,
+      "f1-score": 0.6846153846153846,
+      "support": 100.0
+    },
+    "backward": {
+      "precision": 0.8947368421052632,
+      "recall": 0.68,
+      "f1-score": 0.7727272727272727,
+      "support": 100.0
+    },
+    "forward": {
+      "precision": 0.56,
+      "recall": 0.56,
+      "f1-score": 0.56,
+      "support": 100.0
+    },
+    "left": {
+      "precision": 0.34615384615384615,
+      "recall": 0.27,
+      "f1-score": 0.30337078651685395,
+      "support": 100.0
+    },
+    "right": {
+      "precision": 0.2891566265060241,
+      "recall": 0.24,
+      "f1-score": 0.26229508196721313,
+      "support": 100.0
+    },
+    "neutral": {
+      "precision": 0.9611650485436893,
+      "recall": 0.99,
+      "f1-score": 0.9753694581280788,
+      "support": 100.0
+    },
+    "accuracy": 0.605,
+    "macro avg": {
+      "precision": 0.6012437272181371,
+      "recall": 0.605,
+      "f1-score": 0.5930629973258005,
+      "support": 600.0
+    },
+    "weighted avg": {
+      "precision": 0.6012437272181371,
+      "recall": 0.605,
+      "f1-score": 0.5930629973258006,
+      "support": 600.0
+    }
+  },
+  "confusion_matrix": [
+    [
+      89,
+      0,
+      1,
+      4,
+      6,
+      0
+    ],
+    [
+      1,
+      68,
+      24,
+      4,
+      0,
+      3
+    ],
+    [
+      0,
+      7,
+      56,
+      26,
+      11,
+      0
+    ],
+    [
+      15,
+      0,
+      15,
+      27,
+      42,
+      1
+    ],
+    [
+      55,
+      0,
+      4,
+      17,
+      24,
+      0
+    ],
+    [
+      0,
+      1,
+      0,
+      0,
+      0,
+      99
+    ]
+  ],
+  "classes": [
+    "stop",
+    "backward",
+    "forward",
+    "left",
+    "right",
+    "neutral"
+  ]
+}
