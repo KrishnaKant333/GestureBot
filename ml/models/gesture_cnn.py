@@ -8,7 +8,7 @@ class GestureCNN(nn.Module):
         self.features = nn.Sequential(
             # Conv2d : Extract visual features from images
             # Batchnorm2d : Stabilize training
-            # ReLu : Introduce non linearity
+            # ReLu : Introduce non linearity activation function
             # MaxPool2d: reduce spatial dimensions
             # AdaptiveAvgPool2d : Produce a fixed size feature representation
             # Dropout : Reduce overfitting

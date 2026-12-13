@@ -13,6 +13,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from models.gesture_cnn import GestureCNN
+from data_transforms import GestureCrop
 
 # Configuration
 
@@ -38,9 +39,10 @@ DEVICE = torch.device(
 )
 
 MANIFEST_PATH = PROJECT_ROOT / "dataset" / "dataset_split.json"
-MODEL_DIR = PROJECT_ROOT / "models"
-MODEL_PATH = MODEL_DIR / "gesture_cnn.pth"
-PLOT_PATH = MODEL_DIR / "training_history.png"
+MODEL_DIR = Path("models/v4")
+MODEL_DIR.mkdir(parents=True, exist_ok=True)
+MODEL_PATH = MODEL_DIR / "gesture_cnn_v4.pth"
+PLOT_PATH = MODEL_DIR / "training_history_v4.png"
 
 # cpu thread limit 
 torch.set_num_threads(2)
@@ -78,6 +80,8 @@ class GestureDataset(Dataset):
 # Image transformation
 
 train_transform = transforms.Compose([
+    GestureCrop(),
+
     transforms.Resize((IMAGE_SIZE, IMAGE_SIZE)),
 
     transforms.RandomAffine(
@@ -100,6 +104,8 @@ train_transform = transforms.Compose([
 ])
 
 validation_transform = transforms.Compose([
+    GestureCrop(),
+    
     transforms.Resize((IMAGE_SIZE, IMAGE_SIZE)),
     transforms.ToTensor(),
     transforms.Normalize(
@@ -250,7 +256,7 @@ def main():
             f"\nEpoch [{epoch+1}/{EPOCHS}]"
             f"\nTrain loss : {train_loss:.4f}"
             f" | Train accuracy : {train_accuracy * 100:.2f}%"
-            f"\n Validation loss : {validation_loss:.4f}"
+            f"\nValidation loss : {validation_loss:.4f}"
             f" | Validation accuracy : {validation_accuracy*100:.2f}%"
         )
 
@@ -277,7 +283,7 @@ def main():
             print("\nEarly stopping: validation loss stopped improving.")
             break
 
-    history_path = MODEL_DIR / "training_history.json"
+    history_path = MODEL_DIR / "training_history_v4.json"
 
     history_path.write_text(
         json.dumps(history, indent=2),

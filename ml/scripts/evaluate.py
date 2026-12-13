@@ -15,6 +15,8 @@ from sklearn.metrics import (
     ConfusionMatrixDisplay,
 )
 
+from data_transforms import GestureCrop
+
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 
@@ -24,9 +26,9 @@ from models.gesture_cnn import GestureCNN
 
 DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-MODEL_PATH = PROJECT_ROOT / "models" / "gesture_cnn.pth"
+MODEL_PATH = Path("models/v4/gesture_cnn_v4.pth")
 MANIFEST_PATH = PROJECT_ROOT / "dataset" / "dataset_split.json"
-OUTPUT_DIR = PROJECT_ROOT / "models" / "evaluation"
+OUTPUT_DIR = Path("models/v4/evaluation/")
 
 BATCH_SIZE = 16
 torch.set_num_threads(2)
@@ -96,13 +98,15 @@ def main():
     test_records = manifest["test"]
 
     test_transform = transforms.Compose([
+        GestureCrop(),
+        
         transforms.Resize((image_size,image_size)),
         transforms.ToTensor(),
         transforms.Normalize(
             mean=[0.5,0.5,0.5],
             std=[0.5,0.5,0.5],
         ),
-    ])\
+    ])
 
     test_dataset = GestureTestDataset(
         test_records,

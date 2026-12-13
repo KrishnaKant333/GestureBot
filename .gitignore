@@ -88,6 +88,13 @@ Desktop.ini
 *.orig
 
 # ---------- Dataset Image files ----------
-*.jpg
-*.jpeg
-*.png
+ml/dataset/backward/*
+ml/dataset/forward/*
+ml/dataset/left/*
+ml/dataset/neutral/*
+ml/dataset/right/*
+ml/dataset/stop/*
+
+
+ml/models/dataset_inspection/*
+ml/models/preprocessing_preview/*

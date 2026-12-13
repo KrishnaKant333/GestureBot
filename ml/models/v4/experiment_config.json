@@ -1,0 +1,29 @@
+
+{
+  "version": "v4",
+  "experiment": "Central ROI preprocessing",
+  "input_size": 128,
+  "source_image_size": [640, 480],
+  "crop_coordinates": {
+    "left": 140,
+    "top": 60,
+    "right": 500,
+    "bottom": 420
+  },
+  "crop_size": [360, 360],
+  "augmentation": {
+    "random_affine": true,
+    "degrees": 10,
+    "translate": [0.08, 0.08],
+    "scale": [0.9, 1.1],
+    "color_jitter": true
+  },
+  "classes": [
+    "stop",
+    "backward",
+    "forward",
+    "left",
+    "right",
+    "neutral"
+  ]
+}
