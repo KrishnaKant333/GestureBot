@@ -25,20 +25,24 @@ export type GesturePrediction = {
 
 type BackendMessage = {
   type?: string;
+  status?: string;
   gesture?: string;
   confidence?: number;
   confidence_percent?: number;
   command?: string;
+  preview?: string;
+  message?: string;
 };
 
 type GestureControlOptions = {
   enabled: boolean;
+  cameraIndex: number;
   confidenceThreshold?: number;
   stablePredictions?: number;
   predictionTimeoutMs?: number;
 };
 
-const WS_URL =
+const WS_BASE =
   process.env.NEXT_PUBLIC_GESTURE_WS_URL ??
   "ws://127.0.0.1:8000/ws/gestures";
 
@@ -57,6 +61,7 @@ function mapGesture(gesture: string): GestureCommand | null {
 
 export function useGestureControl({
   enabled,
+  cameraIndex,
   confidenceThreshold = 0.30,
   stablePredictions = 3,
   predictionTimeoutMs = 1500,
@@ -66,6 +71,9 @@ export function useGestureControl({
 
   const [prediction, setPrediction] =
     useState<GesturePrediction | null>(null);
+
+  const [cameraPreview, setCameraPreview] =
+    useState<string | null>(null);
 
   const [acceptedCommand, setAcceptedCommand] =
     useState<GestureCommand>("STOP");
@@ -92,16 +100,23 @@ export function useGestureControl({
   }, [resetCandidate, clearMovement]);
 
   useEffect(() => {
-     if (!enabled) {
-        return;
+    if (!enabled) {
+      return;
     }
 
     let socket: WebSocket;
 
     try {
-        socket = new WebSocket(WS_URL);
+      const url = new URL(WS_BASE);
+      url.searchParams.set("camera_index", String(cameraIndex));
+
+      socket = new WebSocket(url.toString());
     } catch {
-        return;
+      queueMicrotask(() => {
+        setConnection("ERROR");
+        stopSafely();
+      });
+      return;
     }
 
     socket.onopen = () => {
@@ -119,12 +134,22 @@ export function useGestureControl({
         return;
       }
 
+      if (data.type === "status") {
+        setConnection("CONNECTED");
+        return;
+      }
+
       if (data.type === "error") {
         stopSafely();
+        setConnection("ERROR");
         return;
       }
 
       if (data.type !== "prediction") return;
+
+      if (typeof data.preview === "string") {
+        setCameraPreview(data.preview);
+      }
 
       if (
         typeof data.gesture !== "string" ||
@@ -173,8 +198,6 @@ export function useGestureControl({
         setAcceptedCommand(command);
         setIsUncertain(false);
       } else {
-        // Clear movement while waiting for stable confirmation.
-        // Do not reset the candidate counter here.
         clearMovement();
         setIsUncertain(true);
       }
@@ -187,6 +210,7 @@ export function useGestureControl({
 
     socket.onclose = () => {
       setConnection("DISCONNECTED");
+      setCameraPreview(null);
       stopSafely();
     };
 
@@ -210,11 +234,11 @@ export function useGestureControl({
       socket.onclose = null;
 
       socket.close();
-
       stopSafely();
     };
   }, [
     enabled,
+    cameraIndex,
     confidenceThreshold,
     stablePredictions,
     predictionTimeoutMs,
@@ -225,6 +249,7 @@ export function useGestureControl({
   return {
     connection,
     prediction,
+    cameraPreview,
     acceptedCommand,
     isUncertain,
   };

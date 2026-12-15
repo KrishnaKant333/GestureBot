@@ -1,26 +1,224 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+    color-scheme: dark;
+    --background: #080c09;
+    --foreground: #e8eee9;
+    --muted: #8d9a90;
+    --panel: #101712;
+    --border: #263229;
+    --green: #8fbd98;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+    --color-background: var(--background);
+    --color-foreground: var(--foreground);
+    --font-sans: var(--font-geist-sans);
+    --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+* {
+    box-sizing: border-box;
+}
+
+html {
+    min-height: 100%;
+    background: var(--background);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+    min-height: 100vh;
+    margin: 0;
+    background:
+        radial-gradient(ellipse at 48% -25%, #17231a 0%, transparent 55%),
+        var(--background);
+    color: var(--foreground);
+    font-family: Arial, Helvetica, sans-serif;
+}
+
+button,
+select {
+    font: inherit;
+}
+
+button:focus-visible,
+select:focus-visible {
+    outline: 2px solid #8fbd98;
+    outline-offset: 2px;
+}
+
+.app-shell {
+    width: min(100% - 36px, 1720px);
+    min-height: 100vh;
+    margin: 0 auto;
+    padding: 18px 0 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.app-header {
+    min-height: 58px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    padding: 0 2px 12px;
+    border-bottom: 1px solid #253027;
+}
+
+.app-brand {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    min-width: 0;
+}
+
+.app-brand-mark {
+    width: 38px;
+    height: 38px;
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    border: 1px solid #45634c;
+    border-radius: 10px;
+    color: #e0eee2;
+    background: #1a2a1e;
+    font-size: 18px;
+    font-weight: 750;
+}
+
+.app-kicker {
+    margin: 0 0 3px;
+    color: #849187;
+    font-size: 8px;
+    font-weight: 700;
+    letter-spacing: 1.15px;
+}
+
+.app-brand h1 {
+    margin: 0;
+    color: #edf3ee;
+    font-size: 16px;
+    font-weight: 700;
+}
+
+.app-brand h1 span {
+    color: #91a096;
+    font-weight: 450;
+}
+
+.app-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+}
+
+.backend-indicator {
+    min-height: 32px;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 0 10px;
+    border: 1px solid #303a32;
+    border-radius: 7px;
+    color: #aab5ac;
+    background: #101712;
+    font-size: 10px;
+}
+
+.backend-indicator strong {
+    color: #d8e1da;
+    font-size: 10px;
+    font-weight: 600;
+}
+
+.status-dot {
+    width: 7px;
+    height: 7px;
+    flex: 0 0 auto;
+    border-radius: 50%;
+    background: #879188;
+}
+
+.backend-indicator.is-online .status-dot {
+    background: #73bd81;
+    box-shadow: 0 0 9px #73bd8166;
+}
+
+.backend-indicator.is-online strong {
+    color: #9bd5a5;
+}
+
+.backend-indicator.is-error .status-dot {
+    background: #df6565;
+}
+
+.backend-indicator.is-error strong {
+    color: #f09a9a;
+}
+
+.health-check-button {
+    min-height: 32px;
+    padding: 0 11px;
+    border: 1px solid #3b5140;
+    border-radius: 7px;
+    color: #d9e8dc;
+    background: #19251c;
+    font-size: 10px;
+    cursor: pointer;
+}
+
+.health-check-button:hover:not(:disabled) {
+    border-color: #66836b;
+    background: #223328;
+}
+
+.health-check-button:disabled {
+    cursor: wait;
+    opacity: .6;
+}
+
+.app-footer {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 3px 3px 0;
+    color: #68756c;
+    font-size: 8px;
+    letter-spacing: .55px;
+}
+
+@media (max-width: 600px) {
+    .app-shell {
+        width: min(100% - 20px, 1720px);
+        padding-top: 10px;
+    }
+
+    .app-header {
+        align-items: flex-start;
+    }
+
+    .app-header-actions {
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 5px;
+    }
+
+    .backend-indicator {
+        min-height: 27px;
+        padding: 0 7px;
+    }
+
+    .app-brand h1 {
+        font-size: 14px;
+    }
+
+    .app-kicker {
+        font-size: 7px;
+    }
+
+    .app-footer {
+        flex-direction: column;
+    }
 }

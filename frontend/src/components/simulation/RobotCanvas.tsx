@@ -1,19 +1,11 @@
-
 "use client";
 
 import { useEffect, useRef, useState } from "react";
 import "./simulation.css";
 
 import { applyRobotCommand } from "@/lib/robot/commands";
-
-import type {
-    RobotCommand,
-    RobotControls,
-} from "@/lib/robot/types";
-
-import {
-    useGestureControl,
-} from "@/hooks/useGestureControl";
+import type { RobotCommand, RobotControls } from "@/lib/robot/types";
+import { useGestureControl } from "@/hooks/useGestureControl";
 
 type RobotState = {
     x: number;
@@ -38,10 +30,20 @@ type Telemetry = {
 
 type ControlMode = "MANUAL" | "GESTURE";
 
+type CameraDevice = {
+    index: number;
+    name: string;
+    width: number;
+    height: number;
+};
+
 const CANVAS_WIDTH = 760;
 const CANVAS_HEIGHT = 560;
 const GRID_SIZE = 40;
 const ROBOT_RADIUS = 37;
+
+const API_BASE =
+    process.env.NEXT_PUBLIC_GESTURE_API_URL ?? "http://127.0.0.1:8000";
 
 const obstacles: Obstacle[] = [
     { x: 130, y: 120, width: 85, height: 75 },
@@ -56,23 +58,31 @@ function drawRobot(
     angle: number
 ) {
     context.save();
+    // translatio of origin from 0,0 to x,y
     context.translate(x, y);
-    context.rotate(angle);
 
+    context.rotate(angle);
+    // angle in radian = deg x pi/180;
+
+    // left wheel
     context.fillStyle = "#525b55";
     context.fillRect(-18, -27, 36, 9);
+    // right 
     context.fillRect(-18, 18, 36, 9);
 
+    // chassis
     context.fillStyle = "#a5b5a7";
     context.beginPath();
     context.roundRect(-25, -18, 50, 36, 8);
     context.fill();
 
+    //center
     context.fillStyle = "#35443a";
     context.beginPath();
-    context.arc(0, 0, 5, 0, Math.PI * 2);
+    context.arc(0, 0, 5, 0, Math.PI*2);
     context.fill();
 
+    //front
     context.fillStyle = "#86afac";
     context.beginPath();
     context.moveTo(29, 0);
@@ -84,16 +94,11 @@ function drawRobot(
     context.restore();
 }
 
-function checkCollision(
-    x: number,
-    y: number,
-    obstacle: Obstacle
-): boolean {
+function checkCollision(x: number, y: number, obstacle: Obstacle): boolean {
     const closestX = Math.max(
         obstacle.x,
         Math.min(x, obstacle.x + obstacle.width)
     );
-
     const closestY = Math.max(
         obstacle.y,
         Math.min(y, obstacle.y + obstacle.height)
@@ -103,8 +108,8 @@ function checkCollision(
     const distanceY = y - closestY;
 
     return (
-        distanceX * distanceX + distanceY * distanceY
-        <= ROBOT_RADIUS * ROBOT_RADIUS
+        distanceX * distanceX + distanceY * distanceY <=
+        ROBOT_RADIUS * ROBOT_RADIUS
     );
 }
 
@@ -163,7 +168,6 @@ function clearControls(controls: RobotControls) {
 
 export default function RobotCanvas() {
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
-
     const robotRef = useRef<RobotState>({
         x: CANVAS_WIDTH / 2,
         y: CANVAS_HEIGHT / 2,
@@ -184,6 +188,11 @@ export default function RobotCanvas() {
     const [mode, setMode] = useState<ControlMode>("MANUAL");
     const [emergencyStopped, setEmergencyStopped] = useState(false);
     const [resumeRevision, setResumeRevision] = useState(0);
+    const [selectedCamera, setSelectedCamera] = useState(1);
+    const [cameras, setCameras] = useState<CameraDevice[]>([]);
+    const [cameraLoading, setCameraLoading] = useState(false);
+    const [cameraError, setCameraError] = useState<string | null>(null);
+    const [showManualPad, setShowManualPad] = useState(false);
 
     const [telemetry, setTelemetry] = useState<Telemetry>({
         x: CANVAS_WIDTH / 2,
@@ -193,16 +202,75 @@ export default function RobotCanvas() {
     });
 
     const gesture = useGestureControl({
-        enabled: mode === "GESTURE",
+        enabled: mode === "GESTURE" && !emergencyStopped,
+        cameraIndex: selectedCamera,
         confidenceThreshold: 0.30,
         stablePredictions: 3,
         predictionTimeoutMs: 1500,
     });
 
-    function setControl(
-        control: keyof RobotControls,
-        pressed: boolean
-    ) {
+    // Discover cameras through FastAPI. This runs asynchronously so React state is updated in the fetch callback, not synchronously in the effect.
+    useEffect(() => {
+        const controller = new AbortController();
+
+        async function loadCameras() {
+            setCameraLoading(true);
+            setCameraError(null);
+
+            try {
+                const response = await fetch(`${API_BASE}/api/cameras`, {
+                    signal: controller.signal,
+                    cache: "no-store",
+                });
+
+                if (!response.ok) {
+                    throw new Error(`Camera discovery failed (${response.status})`);
+                }
+
+                const result: { cameras?: CameraDevice[] } =
+                    await response.json();
+
+                const discovered = Array.isArray(result.cameras)
+                    ? result.cameras
+                    : [];
+
+                setCameras(discovered);
+
+                if (
+                    discovered.length > 0 &&
+                    !discovered.some((camera) => camera.index === selectedCamera)
+                ) {
+                    setSelectedCamera(discovered[0].index);
+                }
+
+                if (discovered.length === 0) {
+                    setCameraError("No cameras detected. Check camera permissions and connections.");
+                }
+            } catch (error) {
+                if (error instanceof Error && error.name === "AbortError") {
+                    return;
+                }
+
+                setCameraError(
+                    error instanceof Error
+                        ? error.message
+                        : "Unable to discover cameras."
+                );
+            } finally {
+                if (!controller.signal.aborted) {
+                    setCameraLoading(false);
+                }
+            }
+        }
+
+        void loadCameras();
+
+        return () => controller.abort();
+        // Camera discovery is intentionally performed once on mount.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    function setControl(control: keyof RobotControls, pressed: boolean) {
         if (
             modeRef.current !== "MANUAL" ||
             (emergencyStopRef.current && pressed)
@@ -217,23 +285,17 @@ export default function RobotCanvas() {
             right: "TURN_RIGHT",
         };
 
-        applyRobotCommand(
-            controlsRef.current,
-            commandMap[control],
-            pressed
-        );
+        applyRobotCommand(controlsRef.current, commandMap[control], pressed);
     }
 
     function stopRobot() {
         clearControls(controlsRef.current);
-
         emergencyStopRef.current = true;
         setEmergencyStopped(true);
     }
 
     function resumeRobot() {
         clearControls(controlsRef.current);
-
         emergencyStopRef.current = false;
         setEmergencyStopped(false);
         setResumeRevision((revision) => revision + 1);
@@ -241,7 +303,6 @@ export default function RobotCanvas() {
 
     function resetRobot() {
         clearControls(controlsRef.current);
-
         emergencyStopRef.current = false;
         setEmergencyStopped(false);
 
@@ -256,7 +317,6 @@ export default function RobotCanvas() {
         setMode(nextMode);
     }
 
-    // Apply only validated gesture commands.
     useEffect(() => {
         const controls = controlsRef.current;
 
@@ -276,23 +336,17 @@ export default function RobotCanvas() {
             case "FORWARD":
                 applyRobotCommand(controls, "FORWARD", true);
                 break;
-
             case "BACKWARD":
                 applyRobotCommand(controls, "BACKWARD", true);
                 break;
-
             case "TURN_LEFT":
                 applyRobotCommand(controls, "TURN_LEFT", true);
                 break;
-
             case "TURN_RIGHT":
                 applyRobotCommand(controls, "TURN_RIGHT", true);
                 break;
-
-            case "STOP":
             default:
                 clearControls(controls);
-                break;
         }
     }, [
         mode,
@@ -302,7 +356,6 @@ export default function RobotCanvas() {
         resumeRevision,
     ]);
 
-    // Canvas animation and manual keyboard controls.
     useEffect(() => {
         const canvas = canvasRef.current;
         if (!canvas) return;
@@ -310,12 +363,9 @@ export default function RobotCanvas() {
         const context = canvas.getContext("2d");
         if (!context) return;
 
-        const drawingContext: CanvasRenderingContext2D = context;
-
-        let animationId: number;
+        let animationId = 0;
         let previousTime = 0;
         let lastTelemetryUpdate = 0;
-
         const controls = controlsRef.current;
 
         function handleKeyDown(event: KeyboardEvent) {
@@ -327,29 +377,25 @@ export default function RobotCanvas() {
             }
 
             const key = event.key.toLowerCase();
+            const movementKeys = [
+                "w", "a", "s", "d",
+                "arrowup", "arrowdown",
+                "arrowleft", "arrowright",
+            ];
 
-            if (
-                [
-                    "w", "a", "s", "d",
-                    "arrowup", "arrowdown",
-                    "arrowleft", "arrowright",
-                ].includes(key)
-            ) {
+            if (movementKeys.includes(key)) {
                 event.preventDefault();
             }
 
             if (key === "w" || key === "arrowup") {
                 applyRobotCommand(controls, "FORWARD", true);
             }
-
             if (key === "s" || key === "arrowdown") {
                 applyRobotCommand(controls, "BACKWARD", true);
             }
-
             if (key === "a" || key === "arrowleft") {
                 applyRobotCommand(controls, "TURN_LEFT", true);
             }
-
             if (key === "d" || key === "arrowright") {
                 applyRobotCommand(controls, "TURN_RIGHT", true);
             }
@@ -361,15 +407,12 @@ export default function RobotCanvas() {
             if (key === "w" || key === "arrowup") {
                 applyRobotCommand(controls, "FORWARD", false);
             }
-
             if (key === "s" || key === "arrowdown") {
                 applyRobotCommand(controls, "BACKWARD", false);
             }
-
             if (key === "a" || key === "arrowleft") {
                 applyRobotCommand(controls, "TURN_LEFT", false);
             }
-
             if (key === "d" || key === "arrowright") {
                 applyRobotCommand(controls, "TURN_RIGHT", false);
             }
@@ -381,43 +424,28 @@ export default function RobotCanvas() {
 
         function updateRobot(deltaTime: number) {
             const robot = robotRef.current;
-
             if (emergencyStopRef.current) return;
 
             const rotationSpeed = Math.PI;
 
-            if (controls.left) {
-                robot.angle -= rotationSpeed * deltaTime;
-            }
-
-            if (controls.right) {
-                robot.angle += rotationSpeed * deltaTime;
-            }
+            if (controls.left) robot.angle -= rotationSpeed * deltaTime;
+            if (controls.right) robot.angle += rotationSpeed * deltaTime;
 
             let movement = 0;
-
             if (controls.forward) movement += 1;
             if (controls.backward) movement -= 1;
 
             const nextX =
                 robot.x +
-                Math.cos(robot.angle) *
-                robot.speed *
-                movement *
-                deltaTime;
-
+                Math.cos(robot.angle) * robot.speed * movement * deltaTime;
             const nextY =
                 robot.y +
-                Math.sin(robot.angle) *
-                robot.speed *
-                movement *
-                deltaTime;
+                Math.sin(robot.angle) * robot.speed * movement * deltaTime;
 
             const boundedX = Math.max(
                 ROBOT_RADIUS,
                 Math.min(CANVAS_WIDTH - ROBOT_RADIUS, nextX)
             );
-
             const boundedY = Math.max(
                 ROBOT_RADIUS,
                 Math.min(CANVAS_HEIGHT - ROBOT_RADIUS, nextY)
@@ -426,51 +454,39 @@ export default function RobotCanvas() {
             const horizontalCollision = obstacles.some((obstacle) =>
                 checkCollision(boundedX, robot.y, obstacle)
             );
-
-            if (!horizontalCollision) {
-                robot.x = boundedX;
-            }
+            if (!horizontalCollision) robot.x = boundedX;
 
             const verticalCollision = obstacles.some((obstacle) =>
                 checkCollision(robot.x, boundedY, obstacle)
             );
-
-            if (!verticalCollision) {
-                robot.y = boundedY;
-            }
+            if (!verticalCollision) robot.y = boundedY;
         }
 
         function animate(timestamp: number) {
-            if (previousTime === 0) {
-                previousTime = timestamp;
-            }
+            if (previousTime === 0) previousTime = timestamp;
 
             const deltaTime = Math.min(
                 (timestamp - previousTime) / 1000,
                 0.05
             );
-
             previousTime = timestamp;
 
             updateRobot(deltaTime);
-            drawEnvironment(drawingContext, robotRef.current);
+            drawEnvironment(context, robotRef.current);
 
             if (timestamp - lastTelemetryUpdate >= 100) {
                 const robot = robotRef.current;
-
                 const isMoving =
                     controls.forward ||
                     controls.backward ||
                     controls.left ||
                     controls.right;
 
-                let status: Telemetry["status"] = "IDLE";
-
-                if (emergencyStopRef.current) {
-                    status = "STOPPED";
-                } else if (isMoving) {
-                    status = "MOVING";
-                }
+                const status: Telemetry["status"] = emergencyStopRef.current
+                    ? "STOPPED"
+                    : isMoving
+                      ? "MOVING"
+                      : "IDLE";
 
                 setTelemetry({
                     x: robot.x,
@@ -489,104 +505,188 @@ export default function RobotCanvas() {
         window.addEventListener("keydown", handleKeyDown);
         window.addEventListener("keyup", handleKeyUp);
         window.addEventListener("blur", handleBlur);
-
         animationId = requestAnimationFrame(animate);
 
         return () => {
             cancelAnimationFrame(animationId);
-
             window.removeEventListener("keydown", handleKeyDown);
             window.removeEventListener("keyup", handleKeyUp);
             window.removeEventListener("blur", handleBlur);
-
             clearControls(controls);
         };
     }, []);
 
     const confidence =
-        gesture.prediction?.confidence_percent ?? 0;
+        gesture.prediction?.confidence_percent ??
+        (gesture.prediction?.confidence ?? 0) * 100;
 
-    const gestureStatus =
-        mode === "MANUAL"
-            ? "Manual control"
-            : gesture.connection === "CONNECTED"
-                ? gesture.isUncertain
-                    ? "Waiting for a reliable gesture"
-                    : "Gesture accepted"
-                : gesture.connection;
+    const cameraName =
+        cameras.find((camera) => camera.index === selectedCamera)?.name ??
+        `Camera ${selectedCamera}`;
+
+    const connectionLabel =
+        gesture.connection === "CONNECTED"
+            ? "Camera stream active"
+            : gesture.connection === "CONNECTING"
+              ? "Connecting"
+              : gesture.connection === "ERROR"
+                ? "Connection error"
+                : "Disconnected";
+
+    const commandLabel = gesture.isUncertain
+        ? "UNKNOWN · STOPPED"
+        : gesture.acceptedCommand;
 
     return (
-        <div className="simulation-container">
-            <div className="simulation-header">
-                <div>
-                    <h2>Robot Simulation</h2>
-                    <p>2D Virtual Environment</p>
-                </div>
-
-                <span className="simulation-indicator">
-                    SIMULATION
-                </span>
-            </div>
-
-            <div className="simulation-body">
-                <div className="simulation-stage">
-                    <canvas
-                        ref={canvasRef}
-                        width={CANVAS_WIDTH}
-                        height={CANVAS_HEIGHT}
-                        className="robot-canvas"
-                        aria-label="2D robot simulation environment"
-                    />
-                </div>
-
-                <aside className="simulation-sidebar">
-                    <div className="telemetry-panel">
-                        <div className="telemetry-heading">
-                            <h3>Robot Telemetry</h3>
-
-                            <span
-                                className={`telemetry-status ${telemetry.status.toLowerCase()}`}
-                            >
+        <main className="gb-shell">
+            <section className="gb-workspace">
+                <div className="gb-main-column">
+                    <section className="gb-panel gb-simulation-panel">
+                        <div className="gb-panel-heading">
+                            <div>
+                                <p className="gb-eyebrow">VIRTUAL ENVIRONMENT</p>
+                                <h2>Robot simulation</h2>
+                            </div>
+                            <span className={`gb-state-pill ${telemetry.status.toLowerCase()}`}>
                                 {telemetry.status}
                             </span>
                         </div>
 
-                        <div className="telemetry-grid">
-                            <div className="telemetry-item">
-                                <span>Position X</span>
-                                <strong>{telemetry.x.toFixed(1)} px</strong>
-                            </div>
-
-                            <div className="telemetry-item">
-                                <span>Position Y</span>
-                                <strong>{telemetry.y.toFixed(1)} px</strong>
-                            </div>
-
-                            <div className="telemetry-item">
-                                <span>Orientation</span>
-                                <strong>{telemetry.angle.toFixed(1)} deg</strong>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div className="robot-controls">
-                        <div className="controls-heading">
-                            <h3>Control Source</h3>
-                            <span>Select one control mode</span>
+                        <div className="gb-canvas-wrap">
+                            <canvas
+                                ref={canvasRef}
+                                width={CANVAS_WIDTH}
+                                height={CANVAS_HEIGHT}
+                                className="robot-canvas"
+                                aria-label="2D robot simulation environment"
+                            />
                         </div>
 
-                        <div className="controls-layout">
+                        <div className="gb-telemetry-strip">
+                            <div>
+                                <span>POSITION X</span>
+                                <strong>{telemetry.x.toFixed(1)} <small>px</small></strong>
+                            </div>
+                            <div>
+                                <span>POSITION Y</span>
+                                <strong>{telemetry.y.toFixed(1)} <small>px</small></strong>
+                            </div>
+                            <div>
+                                <span>HEADING</span>
+                                <strong>{telemetry.angle.toFixed(1)} <small>deg</small></strong>
+                            </div>
+                            <button type="button" className="gb-quiet-button" onClick={resetRobot}>
+                                Reset position
+                            </button>
+                        </div>
+                    </section>
+
+                    <section className="gb-panel gb-camera-panel">
+                        <div className="gb-panel-heading">
+                            <div>
+                                <p className="gb-eyebrow">VISION INPUT</p>
+                                <h2>Camera preview</h2>
+                            </div>
+                            <span className={`gb-state-pill ${gesture.connection === "CONNECTED" ? "online" : ""}`}>
+                                {connectionLabel}
+                            </span>
+                        </div>
+
+                        <div className="gb-camera-content">
+                            <div className="gb-camera-frame">
+                                {gesture.cameraPreview && mode === "GESTURE" ? (
+                                    // The backend sends a JPEG data URL in prediction messages.
+                                    // eslint-disable-next-line @next/next/no-img-element
+                                    <img
+                                        src={gesture.cameraPreview}
+                                        alt="Live camera preview"
+                                    />
+                                ) : (
+                                    <div className="gb-camera-placeholder">
+                                        <span className="gb-camera-icon">◎</span>
+                                        <strong>
+                                            {mode === "GESTURE"
+                                                ? "Waiting for camera stream"
+                                                : "Camera preview is paused"}
+                                        </strong>
+                                        <p>
+                                            {mode === "GESTURE"
+                                                ? "Select a camera and activate AI Gesture mode."
+                                                : "Switch to AI Gesture mode to start the camera."}
+                                        </p>
+                                    </div>
+                                )}
+                                {mode === "GESTURE" && gesture.cameraPreview && (
+                                    <span className="gb-preview-label">
+                                        <span className="gb-live-dot" /> LIVE
+                                    </span>
+                                )}
+                            </div>
+
+                            <div className="gb-camera-controls">
+                                <label htmlFor="gb-camera-select">INPUT DEVICE</label>
+                                <select
+                                    id="gb-camera-select"
+                                    value={selectedCamera}
+                                    onChange={(event) =>
+                                        setSelectedCamera(Number(event.target.value))
+                                    }
+                                    disabled={cameraLoading || cameras.length === 0 || mode === "GESTURE"}
+                                >
+                                    {cameras.length === 0 && (
+                                        <option value={selectedCamera}>
+                                            {cameraLoading ? "Detecting cameras..." : cameraName}
+                                        </option>
+                                    )}
+                                    {cameras.map((camera) => (
+                                        <option key={camera.index} value={camera.index}>
+                                            {camera.name} · {camera.width}×{camera.height}
+                                        </option>
+                                    ))}
+                                </select>
+
+                                <button
+                                    type="button"
+                                    className="gb-quiet-button"
+                                    onClick={() => window.location.reload()}
+                                    disabled={mode === "GESTURE"}
+                                >
+                                    Refresh devices
+                                </button>
+
+                                {cameraError && (
+                                    <p className="gb-error-text">{cameraError}</p>
+                                )}
+                                <p className="gb-help-text">
+                                    Stop AI mode before changing the active camera.
+                                </p>
+                            </div>
+                        </div>
+                    </section>
+                </div>
+
+                <aside className="gb-sidebar">
+                    <section className="gb-panel gb-control-panel">
+                        <div className="gb-panel-heading">
+                            <div>
+                                <p className="gb-eyebrow">CONTROL</p>
+                                <h2>Operating mode</h2>
+                            </div>
+                        </div>
+
+                        <div className="gb-mode-switch">
                             <button
                                 type="button"
+                                className={mode === "MANUAL" ? "active" : ""}
                                 aria-pressed={mode === "MANUAL"}
                                 onClick={() => changeMode("MANUAL")}
                                 disabled={emergencyStopped}
                             >
                                 Manual
                             </button>
-
                             <button
                                 type="button"
+                                className={mode === "GESTURE" ? "active" : ""}
                                 aria-pressed={mode === "GESTURE"}
                                 onClick={() => changeMode("GESTURE")}
                                 disabled={emergencyStopped}
@@ -594,140 +694,159 @@ export default function RobotCanvas() {
                                 AI Gesture
                             </button>
                         </div>
-                    </div>
 
-                    {mode === "GESTURE" && (
-                        <div className="telemetry-panel">
-                            <div className="telemetry-heading">
-                                <h3>Gesture Recognition</h3>
-
-                                <span className="telemetry-status">
-                                    {gesture.connection}
+                        <div className="gb-command-card">
+                            <div className="gb-command-topline">
+                                <span>RECOGNIZED GESTURE</span>
+                                <span className={gesture.isUncertain ? "gb-uncertain" : "gb-accepted"}>
+                                    {gesture.isUncertain ? "UNCERTAIN" : "ACCEPTED"}
                                 </span>
                             </div>
-
-                            <div className="telemetry-grid">
-                                <div className="telemetry-item">
-                                    <span>Prediction</span>
-                                    <strong>
-                                        {gesture.prediction?.gesture ?? "—"}
-                                    </strong>
-                                </div>
-
-                                <div className="telemetry-item">
-                                    <span>Confidence</span>
-                                    <strong>{confidence.toFixed(1)}%</strong>
-                                </div>
-
-                                <div className="telemetry-item">
-                                    <span>Accepted command</span>
-                                    <strong>
-                                        {gesture.acceptedCommand}
-                                    </strong>
-                                </div>
+                            <strong className="gb-command-name">
+                                {mode === "MANUAL"
+                                    ? "MANUAL"
+                                    : gesture.prediction?.gesture?.toUpperCase() ?? "—"}
+                            </strong>
+                            <div className="gb-confidence-row">
+                                <span>Confidence</span>
+                                <strong>
+                                    {mode === "GESTURE" && gesture.prediction
+                                        ? `${confidence.toFixed(1)}%`
+                                        : "—"}
+                                </strong>
                             </div>
-
-                            <p>{gestureStatus}</p>
-
-                            {gesture.connection !== "CONNECTED" && (
-                                <p>
-                                    Check that the FastAPI backend is running.
-                                </p>
-                            )}
+                            <div className="gb-confidence-track">
+                                <div
+                                    className="gb-confidence-fill"
+                                    style={{
+                                        width: `${mode === "GESTURE" ? Math.max(0, Math.min(100, confidence)) : 0}%`,
+                                    }}
+                                />
+                            </div>
+                            <div className="gb-accepted-command">
+                                <span>ROBOT COMMAND</span>
+                                <strong className={gesture.isUncertain && mode === "GESTURE" ? "gb-uncertain" : ""}>
+                                    {mode === "MANUAL" ? "KEYBOARD / PAD" : commandLabel}
+                                </strong>
+                            </div>
                         </div>
-                    )}
 
-                    {mode === "MANUAL" && (
-                        <div className="robot-controls">
-                            <div className="controls-heading">
-                                <h3>Manual Controls</h3>
-                                <span>WASD / Arrow Keys supported</span>
-                            </div>
-
-                            <div className="controls-layout">
-                                <div className="direction-pad">
+                        {mode === "MANUAL" ? (
+                            <div className="gb-manual-section">
+                                <div className="gb-section-title">
+                                    <h3>Manual drive</h3>
                                     <button
-                                        onPointerDown={() => setControl("forward", true)}
-                                        onPointerUp={() => setControl("forward", false)}
-                                        onPointerLeave={() => setControl("forward", false)}
-                                        onPointerCancel={() => setControl("forward", false)}
-                                        aria-label="Move forward"
+                                        type="button"
+                                        className="gb-text-button"
+                                        onClick={() => setShowManualPad((value) => !value)}
                                     >
-                                        ↑
+                                        {showManualPad ? "Hide pad" : "Show pad"}
                                     </button>
-
-                                    <div className="direction-middle">
+                                </div>
+                                {showManualPad && (
+                                    <div className="gb-direction-pad">
                                         <button
+                                            type="button"
+                                            className="gb-dir-up"
+                                            onPointerDown={() => setControl("forward", true)}
+                                            onPointerUp={() => setControl("forward", false)}
+                                            onPointerLeave={() => setControl("forward", false)}
+                                            onPointerCancel={() => setControl("forward", false)}
+                                            aria-label="Move forward"
+                                        >↑</button>
+                                        <button
+                                            type="button"
+                                            className="gb-dir-left"
                                             onPointerDown={() => setControl("left", true)}
                                             onPointerUp={() => setControl("left", false)}
                                             onPointerLeave={() => setControl("left", false)}
                                             onPointerCancel={() => setControl("left", false)}
                                             aria-label="Turn left"
-                                        >
-                                            ←
-                                        </button>
-
+                                        >←</button>
                                         <button
+                                            type="button"
+                                            className="gb-dir-down"
+                                            onPointerDown={() => setControl("backward", true)}
+                                            onPointerUp={() => setControl("backward", false)}
+                                            onPointerLeave={() => setControl("backward", false)}
+                                            onPointerCancel={() => setControl("backward", false)}
+                                            aria-label="Move backward"
+                                        >↓</button>
+                                        <button
+                                            type="button"
+                                            className="gb-dir-right"
                                             onPointerDown={() => setControl("right", true)}
                                             onPointerUp={() => setControl("right", false)}
                                             onPointerLeave={() => setControl("right", false)}
                                             onPointerCancel={() => setControl("right", false)}
                                             aria-label="Turn right"
-                                        >
-                                            →
-                                        </button>
+                                        >→</button>
                                     </div>
-
-                                    <button
-                                        onPointerDown={() => setControl("backward", true)}
-                                        onPointerUp={() => setControl("backward", false)}
-                                        onPointerLeave={() => setControl("backward", false)}
-                                        onPointerCancel={() => setControl("backward", false)}
-                                        aria-label="Move backward"
-                                    >
-                                        ↓
-                                    </button>
+                                )}
+                                <p className="gb-help-text">Use W A S D or arrow keys to drive.</p>
+                            </div>
+                        ) : (
+                            <div className="gb-manual-section">
+                                <div className="gb-section-title">
+                                    <h3>Gesture input</h3>
+                                    <span className="gb-small-status">
+                                        {gesture.connection}
+                                    </span>
                                 </div>
+                                <p className="gb-help-text">
+                                    {gesture.connection === "CONNECTED"
+                                        ? gesture.isUncertain
+                                            ? "No reliable command. Robot movement is cleared."
+                                            : "Stable gesture accepted by the controller."
+                                        : "Connect the backend and selected camera to begin."}
+                                </p>
+                            </div>
+                        )}
+                    </section>
+
+                    <section className="gb-panel gb-safety-panel">
+                        <div className="gb-panel-heading">
+                            <div>
+                                <p className="gb-eyebrow">SAFETY OVERRIDE</p>
+                                <h2>Robot controls</h2>
                             </div>
                         </div>
-                    )}
 
-                    <div className="robot-controls">
-                        <div className="controls-heading">
-                            <h3>Safety Controls</h3>
-                        </div>
+                        <button
+                            type="button"
+                            className={`gb-emergency-button ${emergencyStopped ? "is-stopped" : ""}`}
+                            onClick={stopRobot}
+                            aria-pressed={emergencyStopped}
+                        >
+                            <span className="gb-stop-symbol">■</span>
+                            {emergencyStopped ? "EMERGENCY STOP ACTIVE" : "EMERGENCY STOP"}
+                        </button>
 
-                        <div className="controls-layout">
+                        <div className="gb-safety-actions">
                             <button
                                 type="button"
-                                onClick={stopRobot}
-                                className={`stop-button ${emergencyStopped ? "active" : ""}`}
-                                aria-label="Emergency stop"
-                                aria-pressed={emergencyStopped}
-                            >
-                                {emergencyStopped ? "STOPPED" : "EMERGENCY STOP"}
-                            </button>
-
-                            <button
-                                type="button"
+                                className="gb-secondary-button"
                                 onClick={resumeRobot}
-                                className="stop-button"
                                 disabled={!emergencyStopped}
                             >
                                 Resume
                             </button>
-
                             <button
                                 type="button"
+                                className="gb-secondary-button"
                                 onClick={resetRobot}
-                                className="reset-button"
                             >
-                                Reset Simulation
+                                Reset robot
                             </button>
                         </div>
-                    </div>
+                        {emergencyStopped && (
+                            <p className="gb-warning-text">
+                                Movement is locked. Resume deliberately to re-enable control.
+                            </p>
+                        )}
+                    </section>
                 </aside>
-            </div>
-        </div>
+            </section>
+        </main>
     );
 }
