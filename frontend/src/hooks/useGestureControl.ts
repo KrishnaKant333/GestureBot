@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -30,7 +29,6 @@ type BackendMessage = {
   confidence?: number;
   confidence_percent?: number;
   command?: string;
-  preview?: string;
   message?: string;
 };
 
@@ -46,6 +44,10 @@ const WS_BASE =
   process.env.NEXT_PUBLIC_GESTURE_WS_URL ??
   "ws://127.0.0.1:8000/ws/gestures";
 
+const API_BASE =
+  process.env.NEXT_PUBLIC_GESTURE_API_URL ??
+  "http://127.0.0.1:8000";
+
 function mapGesture(gesture: string): GestureCommand | null {
   const mapping: Record<string, GestureCommand> = {
     stop: "STOP",
@@ -55,7 +57,6 @@ function mapGesture(gesture: string): GestureCommand | null {
     left: "TURN_LEFT",
     right: "TURN_RIGHT",
   };
-
   return mapping[gesture.toLowerCase()] ?? null;
 }
 
@@ -68,21 +69,20 @@ export function useGestureControl({
 }: GestureControlOptions) {
   const [connection, setConnection] =
     useState<GestureState>("DISCONNECTED");
-
   const [prediction, setPrediction] =
     useState<GesturePrediction | null>(null);
-
-  const [cameraPreview, setCameraPreview] =
-    useState<string | null>(null);
-
   const [acceptedCommand, setAcceptedCommand] =
     useState<GestureCommand>("STOP");
-
   const [isUncertain, setIsUncertain] = useState(true);
 
   const candidateRef = useRef<string | null>(null);
   const candidateCountRef = useRef(0);
   const lastPredictionAtRef = useRef(0);
+
+  // Independent MJPEG stream: no Base64 preview updates through React state.
+  const cameraPreview = enabled
+    ? `${API_BASE}/api/camera/stream?camera_index=${cameraIndex}`
+    : null;
 
   const clearMovement = useCallback(() => {
     setAcceptedCommand("STOP");
@@ -101,15 +101,18 @@ export function useGestureControl({
 
   useEffect(() => {
     if (!enabled) {
+      queueMicrotask(() => {
+        setConnection("DISCONNECTED");
+        setPrediction(null);
+        stopSafely();
+      });
       return;
     }
 
     let socket: WebSocket;
-
     try {
       const url = new URL(WS_BASE);
       url.searchParams.set("camera_index", String(cameraIndex));
-
       socket = new WebSocket(url.toString());
     } catch {
       queueMicrotask(() => {
@@ -119,14 +122,19 @@ export function useGestureControl({
       return;
     }
 
+    queueMicrotask(() => {
+      setConnection("CONNECTING");
+      setPrediction(null);
+      stopSafely();
+    });
+
     socket.onopen = () => {
-      setConnection("CONNECTED");
       lastPredictionAtRef.current = Date.now();
+      setConnection("CONNECTED");
     };
 
     socket.onmessage = (event: MessageEvent) => {
       let data: BackendMessage;
-
       try {
         data = JSON.parse(event.data);
       } catch {
@@ -138,18 +146,12 @@ export function useGestureControl({
         setConnection("CONNECTED");
         return;
       }
-
       if (data.type === "error") {
         stopSafely();
         setConnection("ERROR");
         return;
       }
-
       if (data.type !== "prediction") return;
-
-      if (typeof data.preview === "string") {
-        setCameraPreview(data.preview);
-      }
 
       if (
         typeof data.gesture !== "string" ||
@@ -163,7 +165,6 @@ export function useGestureControl({
       }
 
       lastPredictionAtRef.current = Date.now();
-
       const gesture = data.gesture.toLowerCase();
       const confidence = data.confidence;
       const command = mapGesture(gesture);
@@ -171,8 +172,7 @@ export function useGestureControl({
       setPrediction({
         gesture,
         confidence,
-        confidence_percent:
-          data.confidence_percent ?? confidence * 100,
+        confidence_percent: data.confidence_percent ?? confidence * 100,
         command: data.command,
       });
 
@@ -180,7 +180,6 @@ export function useGestureControl({
         stopSafely();
         return;
       }
-
       if (command === "STOP") {
         stopSafely();
         setIsUncertain(false);
@@ -207,16 +206,13 @@ export function useGestureControl({
       setConnection("ERROR");
       stopSafely();
     };
-
     socket.onclose = () => {
       setConnection("DISCONNECTED");
-      setCameraPreview(null);
       stopSafely();
     };
 
     const watchdog = window.setInterval(() => {
       const lastPrediction = lastPredictionAtRef.current;
-
       if (
         lastPrediction > 0 &&
         Date.now() - lastPrediction > predictionTimeoutMs
@@ -227,12 +223,10 @@ export function useGestureControl({
 
     return () => {
       window.clearInterval(watchdog);
-
       socket.onopen = null;
       socket.onmessage = null;
       socket.onerror = null;
       socket.onclose = null;
-
       socket.close();
       stopSafely();
     };
