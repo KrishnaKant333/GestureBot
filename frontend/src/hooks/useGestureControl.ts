@@ -1,0 +1,231 @@
+
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+
+export type GestureCommand =
+  | "FORWARD"
+  | "BACKWARD"
+  | "TURN_LEFT"
+  | "TURN_RIGHT"
+  | "STOP";
+
+export type GestureState =
+  | "CONNECTING"
+  | "CONNECTED"
+  | "DISCONNECTED"
+  | "ERROR";
+
+export type GesturePrediction = {
+  gesture: string;
+  confidence: number;
+  confidence_percent?: number;
+  command?: string;
+};
+
+type BackendMessage = {
+  type?: string;
+  gesture?: string;
+  confidence?: number;
+  confidence_percent?: number;
+  command?: string;
+};
+
+type GestureControlOptions = {
+  enabled: boolean;
+  confidenceThreshold?: number;
+  stablePredictions?: number;
+  predictionTimeoutMs?: number;
+};
+
+const WS_URL =
+  process.env.NEXT_PUBLIC_GESTURE_WS_URL ??
+  "ws://127.0.0.1:8000/ws/gestures";
+
+function mapGesture(gesture: string): GestureCommand | null {
+  const mapping: Record<string, GestureCommand> = {
+    stop: "STOP",
+    neutral: "STOP",
+    backward: "BACKWARD",
+    forward: "FORWARD",
+    left: "TURN_LEFT",
+    right: "TURN_RIGHT",
+  };
+
+  return mapping[gesture.toLowerCase()] ?? null;
+}
+
+export function useGestureControl({
+  enabled,
+  confidenceThreshold = 0.30,
+  stablePredictions = 3,
+  predictionTimeoutMs = 1500,
+}: GestureControlOptions) {
+  const [connection, setConnection] =
+    useState<GestureState>("DISCONNECTED");
+
+  const [prediction, setPrediction] =
+    useState<GesturePrediction | null>(null);
+
+  const [acceptedCommand, setAcceptedCommand] =
+    useState<GestureCommand>("STOP");
+
+  const [isUncertain, setIsUncertain] = useState(true);
+
+  const candidateRef = useRef<string | null>(null);
+  const candidateCountRef = useRef(0);
+  const lastPredictionAtRef = useRef(0);
+
+  const clearMovement = useCallback(() => {
+    setAcceptedCommand("STOP");
+  }, []);
+
+  const resetCandidate = useCallback(() => {
+    candidateRef.current = null;
+    candidateCountRef.current = 0;
+  }, []);
+
+  const stopSafely = useCallback(() => {
+    resetCandidate();
+    clearMovement();
+    setIsUncertain(true);
+  }, [resetCandidate, clearMovement]);
+
+  useEffect(() => {
+     if (!enabled) {
+        return;
+    }
+
+    let socket: WebSocket;
+
+    try {
+        socket = new WebSocket(WS_URL);
+    } catch {
+        return;
+    }
+
+    socket.onopen = () => {
+      setConnection("CONNECTED");
+      lastPredictionAtRef.current = Date.now();
+    };
+
+    socket.onmessage = (event: MessageEvent) => {
+      let data: BackendMessage;
+
+      try {
+        data = JSON.parse(event.data);
+      } catch {
+        stopSafely();
+        return;
+      }
+
+      if (data.type === "error") {
+        stopSafely();
+        return;
+      }
+
+      if (data.type !== "prediction") return;
+
+      if (
+        typeof data.gesture !== "string" ||
+        typeof data.confidence !== "number" ||
+        !Number.isFinite(data.confidence) ||
+        data.confidence < 0 ||
+        data.confidence > 1
+      ) {
+        stopSafely();
+        return;
+      }
+
+      lastPredictionAtRef.current = Date.now();
+
+      const gesture = data.gesture.toLowerCase();
+      const confidence = data.confidence;
+      const command = mapGesture(gesture);
+
+      setPrediction({
+        gesture,
+        confidence,
+        confidence_percent:
+          data.confidence_percent ?? confidence * 100,
+        command: data.command,
+      });
+
+      if (!command || confidence < confidenceThreshold) {
+        stopSafely();
+        return;
+      }
+
+      if (command === "STOP") {
+        stopSafely();
+        setIsUncertain(false);
+        return;
+      }
+
+      if (candidateRef.current === gesture) {
+        candidateCountRef.current += 1;
+      } else {
+        candidateRef.current = gesture;
+        candidateCountRef.current = 1;
+      }
+
+      if (candidateCountRef.current >= stablePredictions) {
+        setAcceptedCommand(command);
+        setIsUncertain(false);
+      } else {
+        // Clear movement while waiting for stable confirmation.
+        // Do not reset the candidate counter here.
+        clearMovement();
+        setIsUncertain(true);
+      }
+    };
+
+    socket.onerror = () => {
+      setConnection("ERROR");
+      stopSafely();
+    };
+
+    socket.onclose = () => {
+      setConnection("DISCONNECTED");
+      stopSafely();
+    };
+
+    const watchdog = window.setInterval(() => {
+      const lastPrediction = lastPredictionAtRef.current;
+
+      if (
+        lastPrediction > 0 &&
+        Date.now() - lastPrediction > predictionTimeoutMs
+      ) {
+        stopSafely();
+      }
+    }, 250);
+
+    return () => {
+      window.clearInterval(watchdog);
+
+      socket.onopen = null;
+      socket.onmessage = null;
+      socket.onerror = null;
+      socket.onclose = null;
+
+      socket.close();
+
+      stopSafely();
+    };
+  }, [
+    enabled,
+    confidenceThreshold,
+    stablePredictions,
+    predictionTimeoutMs,
+    clearMovement,
+    stopSafely,
+  ]);
+
+  return {
+    connection,
+    prediction,
+    acceptedCommand,
+    isUncertain,
+  };
+}

@@ -1,15 +1,19 @@
+
 "use client";
 
 import { useEffect, useRef, useState } from "react";
 import "./simulation.css";
-import { 
-    applyRobotCommand,
-} from "@/lib/robot/commands";
+
+import { applyRobotCommand } from "@/lib/robot/commands";
 
 import type {
     RobotCommand,
     RobotControls,
 } from "@/lib/robot/types";
+
+import {
+    useGestureControl,
+} from "@/hooks/useGestureControl";
 
 type RobotState = {
     x: number;
@@ -26,11 +30,13 @@ type Obstacle = {
 };
 
 type Telemetry = {
-    x: number,
-    y: number,
-    angle: number,
+    x: number;
+    y: number;
+    angle: number;
     status: "IDLE" | "MOVING" | "STOPPED";
-}
+};
+
+type ControlMode = "MANUAL" | "GESTURE";
 
 const CANVAS_WIDTH = 760;
 const CANVAS_HEIGHT = 560;
@@ -48,33 +54,25 @@ function drawRobot(
     x: number,
     y: number,
     angle: number
-){
+) {
     context.save();
-    // translatio of origin from 0,0 to x,y
     context.translate(x, y);
-
     context.rotate(angle);
-    // angle in radian = deg x pi/180;
 
-    // left wheel
     context.fillStyle = "#525b55";
     context.fillRect(-18, -27, 36, 9);
-    // right 
     context.fillRect(-18, 18, 36, 9);
 
-    // chassis
-    context.fillStyle = "a5b5a7";
+    context.fillStyle = "#a5b5a7";
     context.beginPath();
     context.roundRect(-25, -18, 50, 36, 8);
     context.fill();
 
-    //center
     context.fillStyle = "#35443a";
     context.beginPath();
-    context.arc(0, 0, 5, 0, Math.PI*2);
+    context.arc(0, 0, 5, 0, Math.PI * 2);
     context.fill();
 
-    //front
     context.fillStyle = "#86afac";
     context.beginPath();
     context.moveTo(29, 0);
@@ -83,7 +81,6 @@ function drawRobot(
     context.closePath();
     context.fill();
 
-    // restore
     context.restore();
 }
 
@@ -105,43 +102,38 @@ function checkCollision(
     const distanceX = x - closestX;
     const distanceY = y - closestY;
 
-    const distanceSquared =
-        distanceX * distanceX +
-        distanceY * distanceY;
-
-    return distanceSquared <= ROBOT_RADIUS * ROBOT_RADIUS;
+    return (
+        distanceX * distanceX + distanceY * distanceY
+        <= ROBOT_RADIUS * ROBOT_RADIUS
+    );
 }
 
 function drawEnvironment(
     context: CanvasRenderingContext2D,
     robot: RobotState
-){
+) {
     context.fillStyle = "#0b0f0d";
     context.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
     context.strokeStyle = "#202923";
     context.lineWidth = 1;
 
-    // horizontal lines
-    for(let x = 0; x <= CANVAS_WIDTH; x += GRID_SIZE){
+    for (let x = 0; x <= CANVAS_WIDTH; x += GRID_SIZE) {
         context.beginPath();
         context.moveTo(x, 0);
         context.lineTo(x, CANVAS_HEIGHT);
         context.stroke();
     }
-    
-    // vertical lines
-    for(let y = 0; y <= CANVAS_HEIGHT; y += GRID_SIZE){
+
+    for (let y = 0; y <= CANVAS_HEIGHT; y += GRID_SIZE) {
         context.beginPath();
         context.moveTo(0, y);
         context.lineTo(CANVAS_WIDTH, y);
         context.stroke();
     }
 
-    // draw obstacle
-    obstacles.forEach((obstacle)=>{
+    obstacles.forEach((obstacle) => {
         context.fillStyle = "#343d37";
-
         context.fillRect(
             obstacle.x,
             obstacle.y,
@@ -151,7 +143,6 @@ function drawEnvironment(
 
         context.strokeStyle = "#657268";
         context.lineWidth = 1.5;
-
         context.strokeRect(
             obstacle.x,
             obstacle.y,
@@ -160,16 +151,17 @@ function drawEnvironment(
         );
     });
 
-    // robot draw
-    drawRobot(
-        context,
-        robot.x,
-        robot.y,
-        robot.angle
-    );
+    drawRobot(context, robot.x, robot.y, robot.angle);
 }
 
-export default function RobotCanvas(){
+function clearControls(controls: RobotControls) {
+    controls.forward = false;
+    controls.backward = false;
+    controls.left = false;
+    controls.right = false;
+}
+
+export default function RobotCanvas() {
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
     const robotRef = useRef<RobotState>({
@@ -178,8 +170,6 @@ export default function RobotCanvas(){
         angle: 0,
         speed: 120,
     });
-    const emergencyStopRef = useRef(false);
-    const [emergencyStopped, setEmergencyStopped] = useState(false);
 
     const controlsRef = useRef<RobotControls>({
         forward: false,
@@ -188,25 +178,39 @@ export default function RobotCanvas(){
         right: false,
     });
 
+    const emergencyStopRef = useRef(false);
+    const modeRef = useRef<ControlMode>("MANUAL");
+
+    const [mode, setMode] = useState<ControlMode>("MANUAL");
+    const [emergencyStopped, setEmergencyStopped] = useState(false);
+    const [resumeRevision, setResumeRevision] = useState(0);
+
     const [telemetry, setTelemetry] = useState<Telemetry>({
-        x:CANVAS_WIDTH/2,
-        y:CANVAS_HEIGHT/2,
+        x: CANVAS_WIDTH / 2,
+        y: CANVAS_HEIGHT / 2,
         angle: 0,
         status: "IDLE",
+    });
+
+    const gesture = useGestureControl({
+        enabled: mode === "GESTURE",
+        confidenceThreshold: 0.30,
+        stablePredictions: 3,
+        predictionTimeoutMs: 1500,
     });
 
     function setControl(
         control: keyof RobotControls,
         pressed: boolean
     ) {
-        if (emergencyStopRef.current && pressed) {
+        if (
+            modeRef.current !== "MANUAL" ||
+            (emergencyStopRef.current && pressed)
+        ) {
             return;
         }
 
-        const commandMap : Record<
-        keyof RobotControls,
-        RobotCommand
-        > = {
+        const commandMap: Record<keyof RobotControls, RobotCommand> = {
             forward: "FORWARD",
             backward: "BACKWARD",
             left: "TURN_LEFT",
@@ -220,21 +224,23 @@ export default function RobotCanvas(){
         );
     }
 
-    function stopRobot(){
-        controlsRef.current.forward = false;
-        controlsRef.current.backward = false;
-        controlsRef.current.left = false;
-        controlsRef.current.right = false;
+    function stopRobot() {
+        clearControls(controlsRef.current);
 
         emergencyStopRef.current = true;
         setEmergencyStopped(true);
     }
 
+    function resumeRobot() {
+        clearControls(controlsRef.current);
+
+        emergencyStopRef.current = false;
+        setEmergencyStopped(false);
+        setResumeRevision((revision) => revision + 1);
+    }
+
     function resetRobot() {
-        controlsRef.current.forward = false;
-        controlsRef.current.backward = false;
-        controlsRef.current.left = false;
-        controlsRef.current.right = false;
+        clearControls(controlsRef.current);
 
         emergencyStopRef.current = false;
         setEmergencyStopped(false);
@@ -244,104 +250,154 @@ export default function RobotCanvas(){
         robotRef.current.angle = 0;
     }
 
-    function resumeRobot(){
-        emergencyStopRef.current = false;
-        setEmergencyStopped(false);
+    function changeMode(nextMode: ControlMode) {
+        clearControls(controlsRef.current);
+        modeRef.current = nextMode;
+        setMode(nextMode);
     }
 
-    useEffect(()=>{
+    // Apply only validated gesture commands.
+    useEffect(() => {
+        const controls = controlsRef.current;
 
+        if (
+            mode !== "GESTURE" ||
+            emergencyStopRef.current ||
+            gesture.connection !== "CONNECTED" ||
+            gesture.isUncertain
+        ) {
+            clearControls(controls);
+            return;
+        }
+
+        clearControls(controls);
+
+        switch (gesture.acceptedCommand) {
+            case "FORWARD":
+                applyRobotCommand(controls, "FORWARD", true);
+                break;
+
+            case "BACKWARD":
+                applyRobotCommand(controls, "BACKWARD", true);
+                break;
+
+            case "TURN_LEFT":
+                applyRobotCommand(controls, "TURN_LEFT", true);
+                break;
+
+            case "TURN_RIGHT":
+                applyRobotCommand(controls, "TURN_RIGHT", true);
+                break;
+
+            case "STOP":
+            default:
+                clearControls(controls);
+                break;
+        }
+    }, [
+        mode,
+        gesture.connection,
+        gesture.acceptedCommand,
+        gesture.isUncertain,
+        resumeRevision,
+    ]);
+
+    // Canvas animation and manual keyboard controls.
+    useEffect(() => {
         const canvas = canvasRef.current;
-        if(!canvas) return;
+        if (!canvas) return;
 
         const context = canvas.getContext("2d");
-        if(!context) return;
-        
+        if (!context) return;
+
+        const drawingContext: CanvasRenderingContext2D = context;
+
         let animationId: number;
         let previousTime = 0;
         let lastTelemetryUpdate = 0;
 
         const controls = controlsRef.current;
 
-        // key press
-        function handleKeyDown(event: KeyboardEvent){
-            if (emergencyStopRef.current) {
+        function handleKeyDown(event: KeyboardEvent) {
+            if (
+                modeRef.current !== "MANUAL" ||
+                emergencyStopRef.current
+            ) {
                 return;
             }
+
             const key = event.key.toLowerCase();
 
-            if(["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(key)){
+            if (
+                [
+                    "w", "a", "s", "d",
+                    "arrowup", "arrowdown",
+                    "arrowleft", "arrowright",
+                ].includes(key)
+            ) {
                 event.preventDefault();
             }
 
-            if(key == "w" || key == "arrowup"){
+            if (key === "w" || key === "arrowup") {
                 applyRobotCommand(controls, "FORWARD", true);
             }
 
-            if(key == "s" || key == "arrowdown"){
+            if (key === "s" || key === "arrowdown") {
                 applyRobotCommand(controls, "BACKWARD", true);
             }
 
-            if(key == "a" || key == "arrowleft"){
+            if (key === "a" || key === "arrowleft") {
                 applyRobotCommand(controls, "TURN_LEFT", true);
             }
 
-            if(key == "d" || key == "arrowright"){
+            if (key === "d" || key === "arrowright") {
                 applyRobotCommand(controls, "TURN_RIGHT", true);
             }
         }
 
-        // key release
-        function handleKeyUp(event: KeyboardEvent){
+        function handleKeyUp(event: KeyboardEvent) {
             const key = event.key.toLowerCase();
 
-            if(key == "w" || key == "arrowup"){
+            if (key === "w" || key === "arrowup") {
                 applyRobotCommand(controls, "FORWARD", false);
             }
 
-            if(key == "s" || key == "arrowdown"){
+            if (key === "s" || key === "arrowdown") {
                 applyRobotCommand(controls, "BACKWARD", false);
             }
 
-            if(key == "a" || key == "arrowleft"){
+            if (key === "a" || key === "arrowleft") {
                 applyRobotCommand(controls, "TURN_LEFT", false);
             }
 
-            if(key == "d" || key == "arrowright"){
+            if (key === "d" || key === "arrowright") {
                 applyRobotCommand(controls, "TURN_RIGHT", false);
             }
         }
 
-        // prevent movement to continue if window loses focus
-        function handleBlur(){
-            controls.forward = false;
-            controls.backward = false;
-            controls.left = false;
-            controls.right = false;
+        function handleBlur() {
+            clearControls(controls);
         }
 
-        // update robot posisiton
-        function updateRobot(deltaTime: number){
+        function updateRobot(deltaTime: number) {
             const robot = robotRef.current;
+
+            if (emergencyStopRef.current) return;
 
             const rotationSpeed = Math.PI;
 
-            if(emergencyStopRef.current){
-                return;
+            if (controls.left) {
+                robot.angle -= rotationSpeed * deltaTime;
             }
 
-            if(controls.left){
-                robot.angle -= rotationSpeed*deltaTime;
-            }
-
-            if(controls.right){
-                robot.angle += rotationSpeed*deltaTime;
+            if (controls.right) {
+                robot.angle += rotationSpeed * deltaTime;
             }
 
             let movement = 0;
 
-            if(controls.forward) movement += 1;
-            if(controls.backward) movement -= 1;
+            if (controls.forward) movement += 1;
+            if (controls.backward) movement -= 1;
 
             const nextX =
                 robot.x +
@@ -367,7 +423,6 @@ export default function RobotCanvas(){
                 Math.min(CANVAS_HEIGHT - ROBOT_RADIUS, nextY)
             );
 
-            // Horizontal collision check
             const horizontalCollision = obstacles.some((obstacle) =>
                 checkCollision(boundedX, robot.y, obstacle)
             );
@@ -376,7 +431,6 @@ export default function RobotCanvas(){
                 robot.x = boundedX;
             }
 
-            // Vertical collision check
             const verticalCollision = obstacles.some((obstacle) =>
                 checkCollision(robot.x, boundedY, obstacle)
             );
@@ -385,49 +439,47 @@ export default function RobotCanvas(){
                 robot.y = boundedY;
             }
         }
-        
-        function animate(timestamp: number){
-            if(previousTime === 0){
+
+        function animate(timestamp: number) {
+            if (previousTime === 0) {
                 previousTime = timestamp;
             }
 
             const deltaTime = Math.min(
                 (timestamp - previousTime) / 1000,
                 0.05
-            )
+            );
 
             previousTime = timestamp;
 
             updateRobot(deltaTime);
+            drawEnvironment(drawingContext, robotRef.current);
 
-            drawEnvironment(context, robotRef.current);
-
-            // update telemetry every 100 ms
-            if(timestamp - lastTelemetryUpdate >= 100){
+            if (timestamp - lastTelemetryUpdate >= 100) {
                 const robot = robotRef.current;
-                const controls = controlsRef.current;
 
-                const isMoving = 
+                const isMoving =
                     controls.forward ||
                     controls.backward ||
                     controls.left ||
                     controls.right;
-                
+
                 let status: Telemetry["status"] = "IDLE";
 
-                if(emergencyStopRef.current){
+                if (emergencyStopRef.current) {
                     status = "STOPPED";
-                } else if(isMoving){
+                } else if (isMoving) {
                     status = "MOVING";
                 }
 
                 setTelemetry({
                     x: robot.x,
                     y: robot.y,
-                    angle: ((robot.angle*180/Math.PI)%360 + 360)%360,
-                    // first mod 360 for range, + 360 to eat up negative angles, last mod 360 for range again if broken in adding
+                    angle:
+                        ((robot.angle * 180 / Math.PI) % 360 + 360) % 360,
                     status,
                 });
+
                 lastTelemetryUpdate = timestamp;
             }
 
@@ -437,35 +489,45 @@ export default function RobotCanvas(){
         window.addEventListener("keydown", handleKeyDown);
         window.addEventListener("keyup", handleKeyUp);
         window.addEventListener("blur", handleBlur);
-        
+
         animationId = requestAnimationFrame(animate);
-        
-        return()=>{
+
+        return () => {
             cancelAnimationFrame(animationId);
-            
+
             window.removeEventListener("keydown", handleKeyDown);
             window.removeEventListener("keyup", handleKeyUp);
             window.removeEventListener("blur", handleBlur);
 
-            
+            clearControls(controls);
         };
-
     }, []);
-    
-    return(
+
+    const confidence =
+        gesture.prediction?.confidence_percent ?? 0;
+
+    const gestureStatus =
+        mode === "MANUAL"
+            ? "Manual control"
+            : gesture.connection === "CONNECTED"
+                ? gesture.isUncertain
+                    ? "Waiting for a reliable gesture"
+                    : "Gesture accepted"
+                : gesture.connection;
+
+    return (
         <div className="simulation-container">
-            {/* header */}
             <div className="simulation-header">
                 <div>
                     <h2>Robot Simulation</h2>
                     <p>2D Virtual Environment</p>
                 </div>
+
                 <span className="simulation-indicator">
                     SIMULATION
                 </span>
             </div>
 
-            {/* canvas */}
             <div className="simulation-body">
                 <div className="simulation-stage">
                     <canvas
@@ -474,28 +536,32 @@ export default function RobotCanvas(){
                         height={CANVAS_HEIGHT}
                         className="robot-canvas"
                         aria-label="2D robot simulation environment"
-                        />
-                </div> 
-                {/* telemetry */}
+                    />
+                </div>
+
                 <aside className="simulation-sidebar">
                     <div className="telemetry-panel">
                         <div className="telemetry-heading">
                             <h3>Robot Telemetry</h3>
+
                             <span
                                 className={`telemetry-status ${telemetry.status.toLowerCase()}`}
                             >
                                 {telemetry.status}
                             </span>
                         </div>
+
                         <div className="telemetry-grid">
                             <div className="telemetry-item">
                                 <span>Position X</span>
                                 <strong>{telemetry.x.toFixed(1)} px</strong>
                             </div>
+
                             <div className="telemetry-item">
                                 <span>Position Y</span>
                                 <strong>{telemetry.y.toFixed(1)} px</strong>
                             </div>
+
                             <div className="telemetry-item">
                                 <span>Orientation</span>
                                 <strong>{telemetry.angle.toFixed(1)} deg</strong>
@@ -503,72 +569,159 @@ export default function RobotCanvas(){
                         </div>
                     </div>
 
-        {/* control panel */}
                     <div className="robot-controls">
                         <div className="controls-heading">
-                            <h3>Manual Controls</h3>
-                            <span>WASD / Arrow Keys supported</span>
+                            <h3>Control Source</h3>
+                            <span>Select one control mode</span>
                         </div>
+
                         <div className="controls-layout">
-                            <div className="direction-pad">
-                                <button
-                                    onPointerDown={() => setControl("forward", true)}
-                                    onPointerUp={() => setControl("forward", false)}
-                                    onPointerLeave={() => setControl("forward", false)}
-                                    onPointerCancel={() => setControl("forward", false)}
-                                    aria-label="Move forward"
-                                >
-                                    ↑
-                                </button>
-                                <div className="direction-middle">
+                            <button
+                                type="button"
+                                aria-pressed={mode === "MANUAL"}
+                                onClick={() => changeMode("MANUAL")}
+                                disabled={emergencyStopped}
+                            >
+                                Manual
+                            </button>
+
+                            <button
+                                type="button"
+                                aria-pressed={mode === "GESTURE"}
+                                onClick={() => changeMode("GESTURE")}
+                                disabled={emergencyStopped}
+                            >
+                                AI Gesture
+                            </button>
+                        </div>
+                    </div>
+
+                    {mode === "GESTURE" && (
+                        <div className="telemetry-panel">
+                            <div className="telemetry-heading">
+                                <h3>Gesture Recognition</h3>
+
+                                <span className="telemetry-status">
+                                    {gesture.connection}
+                                </span>
+                            </div>
+
+                            <div className="telemetry-grid">
+                                <div className="telemetry-item">
+                                    <span>Prediction</span>
+                                    <strong>
+                                        {gesture.prediction?.gesture ?? "—"}
+                                    </strong>
+                                </div>
+
+                                <div className="telemetry-item">
+                                    <span>Confidence</span>
+                                    <strong>{confidence.toFixed(1)}%</strong>
+                                </div>
+
+                                <div className="telemetry-item">
+                                    <span>Accepted command</span>
+                                    <strong>
+                                        {gesture.acceptedCommand}
+                                    </strong>
+                                </div>
+                            </div>
+
+                            <p>{gestureStatus}</p>
+
+                            {gesture.connection !== "CONNECTED" && (
+                                <p>
+                                    Check that the FastAPI backend is running.
+                                </p>
+                            )}
+                        </div>
+                    )}
+
+                    {mode === "MANUAL" && (
+                        <div className="robot-controls">
+                            <div className="controls-heading">
+                                <h3>Manual Controls</h3>
+                                <span>WASD / Arrow Keys supported</span>
+                            </div>
+
+                            <div className="controls-layout">
+                                <div className="direction-pad">
                                     <button
-                                        onPointerDown={() => setControl("left", true)}
-                                        onPointerUp={() => setControl("left", false)}
-                                        onPointerLeave={() => setControl("left", false)}
-                                        onPointerCancel={() => setControl("left", false)}
-                                        aria-label="Turn left"
+                                        onPointerDown={() => setControl("forward", true)}
+                                        onPointerUp={() => setControl("forward", false)}
+                                        onPointerLeave={() => setControl("forward", false)}
+                                        onPointerCancel={() => setControl("forward", false)}
+                                        aria-label="Move forward"
                                     >
-                                        ←
+                                        ↑
                                     </button>
+
+                                    <div className="direction-middle">
+                                        <button
+                                            onPointerDown={() => setControl("left", true)}
+                                            onPointerUp={() => setControl("left", false)}
+                                            onPointerLeave={() => setControl("left", false)}
+                                            onPointerCancel={() => setControl("left", false)}
+                                            aria-label="Turn left"
+                                        >
+                                            ←
+                                        </button>
+
+                                        <button
+                                            onPointerDown={() => setControl("right", true)}
+                                            onPointerUp={() => setControl("right", false)}
+                                            onPointerLeave={() => setControl("right", false)}
+                                            onPointerCancel={() => setControl("right", false)}
+                                            aria-label="Turn right"
+                                        >
+                                            →
+                                        </button>
+                                    </div>
+
                                     <button
-                                        onClick={stopRobot}
-                                        className={`stop-button ${emergencyStopped ? "active" : ""}`}
-                                        aria-label="Emergency stop"
-                                        aria-pressed={emergencyStopped}
+                                        onPointerDown={() => setControl("backward", true)}
+                                        onPointerUp={() => setControl("backward", false)}
+                                        onPointerLeave={() => setControl("backward", false)}
+                                        onPointerCancel={() => setControl("backward", false)}
+                                        aria-label="Move backward"
                                     >
-                                        {emergencyStopped ? "STOPPED" : "STOP"}
-                                    </button>
-                                    <button 
-                                        onClick={resumeRobot}
-                                        className="stop-button"
-                                        aria-label="Emergency stop"
-                                    >
-                                        Resume
-                                    </button>
-                                    <button
-                                        onPointerDown={() => setControl("right", true)}
-                                        onPointerUp={() => setControl("right", false)}
-                                        onPointerLeave={() => setControl("right", false)}
-                                        onPointerCancel={() => setControl("right", false)}
-                                        aria-label="Turn right"
-                                    >
-                                        →
+                                        ↓
                                     </button>
                                 </div>
-                                <button
-                                    onPointerDown={() => setControl("backward", true)}
-                                    onPointerUp={() => setControl("backward", false)}
-                                    onPointerLeave={() => setControl("backward", false)}
-                                    onPointerCancel={() => setControl("backward", false)}
-                                    aria-label="Move backward"
-                                >
-                                    ↓
-                                </button>
                             </div>
+                        </div>
+                    )}
+
+                    <div className="robot-controls">
+                        <div className="controls-heading">
+                            <h3>Safety Controls</h3>
+                        </div>
+
+                        <div className="controls-layout">
                             <button
+                                type="button"
+                                onClick={stopRobot}
+                                className={`stop-button ${emergencyStopped ? "active" : ""}`}
+                                aria-label="Emergency stop"
+                                aria-pressed={emergencyStopped}
+                            >
+                                {emergencyStopped ? "STOPPED" : "EMERGENCY STOP"}
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={resumeRobot}
+                                className="stop-button"
+                                disabled={!emergencyStopped}
+                            >
+                                Resume
+                            </button>
+
+                            <button
+                                type="button"
                                 onClick={resetRobot}
                                 className="reset-button"
-                                >
+                            >
                                 Reset Simulation
                             </button>
                         </div>
