@@ -1,143 +1,66 @@
-
-# ==========================================
-# GestureBot - Master Git Ignore
-# ==========================================
-
-# ---------- Environment variables & secrets ----------
+# Secrets and local configuration
 .env
 .env.*
 !.env.example
-!.env.sample
 
-# ---------- Node.js / Next.js ----------
+# JavaScript / Next.js
 node_modules/
-.pnp
-.pnp.*
-.yarn/*
-!.yarn/patches
-!.yarn/plugins
-!.yarn/releases
-!.yarn/versions
-
 .next/
 out/
 .vercel/
-
-# ---------- Frontend build & testing ----------
 coverage/
 *.tsbuildinfo
 next-env.d.ts
 
-# ---------- Python ----------
+# Python
 __pycache__/
 *.py[cod]
-*$py.class
-
-# Python virtual environments
 .venv/
 venv/
 env/
-
-# Python packaging / build artifacts
-build/
-dist/
-wheels/
-*.egg-info/
-.eggs/
-
-# Python testing / linting / type checking
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
 .tox/
 .nox/
 htmlcov/
+build/
+dist/
+*.egg-info/
 
-# ---------- Logs ----------
-*.log
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-.pnpm-debug.log*
-
-# ---------- IDE / editor ----------
-.vscode/*
-!.vscode/extensions.json
-!.vscode/settings.json
-.idea/
-*.swp
-*.swo
-
-# ---------- Operating system ----------
-.DS_Store
-Thumbs.db
-Desktop.ini
-
-# ---------- Certificates / keys ----------
-*.pem
-*.key
-
-# ---------- Database ----------
-*.db
-*.sqlite
-*.sqlite3
-
-# ---------- Temporary files ----------
-*.tmp
-*.bak
-*.orig
-
-# ---------- Dataset Image files ----------
-ml/dataset/backward/*
-ml/dataset/forward/*
-ml/dataset/left/*
-ml/dataset/neutral/*
-ml/dataset/right/*
-ml/dataset/stop/*
-
-
-ml/models/dataset_inspection/*
-ml/models/preprocessing_preview/*
-
-
-# Python
-__pycache__/
-*.py[cod]
-*.pyo
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
-
-# Virtual environments
-.venv/
-venv/
-env/
-
-# Environment variables and secrets
-.env
-.env.*
-!.env.example
-
-# Local datasets
+# ML data and generated outputs
 /ml/dataset/*
 !/ml/dataset/dataset_split.json
-
-# Training outputs
 /ml/runs/
 /ml/outputs/
-
-# Model weights and checkpoints
 /ml/models/**/*.pth
 /ml/models/**/*.pt
 /ml/models/**/*.ckpt
 /ml/models/**/*.onnx
-
-# Generated plots and temporary evaluation outputs
 /ml/models/**/training_history*.png
+/ml/models/dataset_inspection/
+/ml/models/preprocessing_preview/
 
-# IDE and operating system files
+# Logs, databases and temporary files
+*.log
+*.db
+*.sqlite
+*.sqlite3
+*.tmp
+*.bak
+*.orig
+
+# Editors and operating systems
 .vscode/
+!.vscode/extensions.json
+!.vscode/settings.json
 .idea/
 .DS_Store
 Thumbs.db
-desktop.ini
+Desktop.ini
+*.swp
+*.swo
+
+# Certificates and private keys
+*.pem
+*.key

@@ -1,90 +1,34 @@
-# GestureBot — Development Progress Log
+# GestureBot — Development Log
 
-**Project:** GestureBot — Vision-Controlled Robot Command & Simulation System   
-**Current phase:** Simulation Development  
-**Last updated:** 4 November 2026
+**Project:** Vision-controlled robot command and simulation system
 
----
+## Completed
 
-## 1. Project Foundation
+- Set up a unified repository with Next.js frontend and FastAPI backend.
+- Built a 2D Canvas robot simulator.
+- Added forward/reverse movement, rotation, keyboard and on-screen controls.
+- Added boundaries, static obstacles and collision handling.
+- Added emergency stop, resume and reset.
+- Added position, orientation and movement telemetry.
+- Trained a custom six-class gesture CNN (V5).
+- Integrated local OpenCV camera capture, MJPEG preview and WebSocket predictions.
+- Stabilized camera access by limiting the device picker to Camera 0 and Camera 1 and sharing one capture source.
 
-**Status: Completed**
+## Gesture labels
 
-- Created a unified Git repository for the frontend and backend.
-- Initialized the frontend using Next.js with TypeScript.
-- Initialized the Python backend using uv.
-- Configured FastAPI.
-- Implemented a backend health-check endpoint.
-- Integrated the frontend with the backend using HTTP requests.
-- Configured CORS for local development.
+`stop` · `backward` · `forward` · `left` · `right` · `neutral`
 
-## 2. Robot Simulation Environment
+## Next steps
 
-**Status: Completed**
+1. Move camera capture into the browser for public deployment.
+2. Send browser frames to FastAPI for CNN inference.
+3. Test the frame and prediction pipeline locally.
+4. Prepare production dependencies and model delivery.
+5. Deploy the backend and frontend.
+6. Test camera permissions, WebSockets, reconnects and safe-stop behaviour in production.
 
-- Created a 2D simulation environment using HTML Canvas.
-- Implemented a grid-based environment.
-- Designed a custom top-down differential-drive robot.
-- Implemented robot position and orientation tracking.
-- Added continuous animation using `requestAnimationFrame`.
-- Implemented frame-rate-independent movement using delta time.
+## Notes
 
-## 3. Robot Movement and Controls
-
-**Status: Completed**
-
-- Implemented forward and backward movement.
-- Implemented left and right rotation.
-- Added WASD and arrow-key controls.
-- Added on-screen directional controls.
-- Implemented a reset mechanism.
-- Implemented an emergency-stop state with movement lock and resume functionality.
-
-## 4. Environment and Collision Handling
-
-**Status: Implemented — Initial Version**
-
-- Added simulation boundary constraints.
-- Introduced static rectangular obstacles.
-- Implemented circle-to-rectangle collision detection.
-- Added independent horizontal and vertical collision checks to support basic obstacle sliding.
-
-## 5. Robot Telemetry
-
-**Status: Implemented — Initial Version**
-
-- Added live X and Y position monitoring.
-- Added robot orientation monitoring in degrees.
-- Added movement status indicators.
-- Added emergency-stop status reporting.
-- Updated telemetry periodically from the simulation state.
-
-## 6. Next Development Tasks
-
-| Task | Status |
-|---|---|
-| Responsive simulation dashboard layout | In progress |
-| Refine simulation and collision handling | Pending |
-| Camera input integration | Pending |
-| MediaPipe hand landmark detection | Pending |
-| Gesture classification | Pending |
-| Unified robot command interface | Pending |
-| WebSocket communication | Pending |
-| Backend safety enforcement | Pending |
-
-## 7. Current Technical Challenges
-
-- Ensuring reliable collision detection and movement constraints.
-- Maintaining synchronization between simulation state and frontend telemetry.
-- Designing a command architecture that supports keyboard, manual, and gesture-based controls.
-- Integrating camera-based gesture recognition without disrupting the simulation.
-
-## 8. Development Approach
-
-The project is being developed incrementally. Each feature is implemented, tested, and understood before proceeding to the next stage.
-
-The current prototype operates entirely in software and does not require a physical robot.
-
----
-
-**Note:** This report documents the implementation completed so far. Features marked as pending have not yet been implemented.
+- The project uses a custom-trained CNN, not MediaPipe hand landmarks.
+- Backend camera capture is currently intended for local development.
+- The prototype controls a virtual robot only. Physical hardware integration requires additional safety controls.
