@@ -44,12 +44,12 @@ DEVICE = torch.device(
 
 MANIFEST_PATH = PROJECT_ROOT / "dataset" / "dataset_split.json"
 
-MODEL_DIR = PROJECT_ROOT / "models" / "v5"
+MODEL_DIR = PROJECT_ROOT / "models" / "v6"
 MODEL_DIR.mkdir(parents=True, exist_ok=True)
 
-MODEL_PATH = MODEL_DIR / "gesture_cnn_v5.pth"
-HISTORY_PATH = MODEL_DIR / "training_history_v5.json"
-PLOT_PATH = MODEL_DIR / "training_history_v5.png"
+MODEL_PATH = MODEL_DIR / "gesture_cnn_v6.pth"
+HISTORY_PATH = MODEL_DIR / "training_history_v6.json"
+PLOT_PATH = MODEL_DIR / "training_history_v6.png"
 
 torch.set_num_threads(2)
 
@@ -251,7 +251,7 @@ def validate_manifest(manifest):
 
 def main():
 
-    print("\nGESTUREBOT V5 CNN TRAINING")
+    print("\nGESTUREBOT CNN TRAINING")
     print("=" * 55)
 
     print(f"Device: {DEVICE}")
@@ -390,7 +390,7 @@ def main():
                 MODEL_PATH,
             )
 
-            print("Best V5 checkpoint saved.")
+            print("Best V6 checkpoint saved.")
 
         else:
             epochs_without_improvement += 1
@@ -456,7 +456,7 @@ def main():
         label="Validation",
     )
 
-    plt.title("V5 Accuracy")
+    plt.title("Training and Validation Accuracy")
     plt.xlabel("Epoch")
     plt.ylabel("Accuracy")
     plt.legend()
@@ -470,7 +470,7 @@ def main():
     # --------------------------------------------------------
 
     print("\n" + "=" * 55)
-    print("V5 TRAINING COMPLETED")
+    print("TRAINING COMPLETED")
     print("=" * 55)
 
     print(f"Best validation loss: {best_validation_loss:.4f}")

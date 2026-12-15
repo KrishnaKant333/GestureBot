@@ -37,7 +37,6 @@ dist/
 /ml/models/**/*.pt
 /ml/models/**/*.ckpt
 /ml/models/**/*.onnx
-/ml/models/**/training_history*.png
 /ml/models/dataset_inspection/
 /ml/models/preprocessing_preview/
 

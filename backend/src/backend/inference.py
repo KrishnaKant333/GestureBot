@@ -7,7 +7,7 @@ import torch
 from ml.models.gesture_cnn import GestureCNN
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
-MODEL_PATH = PROJECT_ROOT / "ml" / "models" / "v5" /"gesture_cnn_v5.pth"
+MODEL_PATH = PROJECT_ROOT / "ml" / "models" / "v6" /"gesture_cnn_v6.pth"
 
 class GestureInference:
     def __init__(self):

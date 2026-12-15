@@ -1,4 +1,5 @@
 
+import argparse
 import json
 import sys
 from pathlib import Path
@@ -40,11 +41,8 @@ CLASSES = [
     "neutral",
 ]
 
-MODEL_PATH = PROJECT_ROOT / "models/v5/gesture_cnn_v5.pth"
+DEFAULT_MODEL_PATH = PROJECT_ROOT / "models/v6/gesture_cnn_v6.pth"
 MANIFEST_PATH = PROJECT_ROOT / "dataset/dataset_split.json"
-
-OUTPUT_DIR = PROJECT_ROOT / "models/v5/evaluation"
-OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 BATCH_SIZE = 16
 
@@ -95,11 +93,19 @@ class GestureTestDataset(Dataset):
 
 def main():
 
-    print("\nGESTUREBOT V5 — FINAL TEST EVALUATION")
+    parser = argparse.ArgumentParser(description="Evaluate a GestureBot CNN checkpoint.")
+    parser.add_argument("--checkpoint", type=Path, default=DEFAULT_MODEL_PATH)
+    args = parser.parse_args()
+
+    model_path = args.checkpoint.resolve()
+    output_dir = model_path.parent / "evaluation"
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    print("\\nGESTUREBOT CNN — TEST EVALUATION")
     print("=" * 55)
 
-    if not MODEL_PATH.exists():
-        raise FileNotFoundError(MODEL_PATH)
+    if not model_path.exists():
+        raise FileNotFoundError(model_path)
 
     if not MANIFEST_PATH.exists():
         raise FileNotFoundError(MANIFEST_PATH)
@@ -109,7 +115,7 @@ def main():
     )
 
     checkpoint = torch.load(
-        MODEL_PATH,
+        model_path,
         map_location=DEVICE,
         weights_only=True,
     )
@@ -138,7 +144,7 @@ def main():
 
     print(f"Device: {DEVICE}")
     print(f"Image size: {image_size}x{image_size}")
-    print(f"Model: {MODEL_PATH}")
+    print(f"Model: {model_path}")
     print(f"Test images: {len(test_records)}")
     print(f"Test sessions: {test_sessions}")
 
@@ -230,18 +236,19 @@ def main():
         colorbar=False,
     )
 
-    plt.title("GestureBot V5 — Session11 Confusion Matrix")
+    plt.title("GestureBot — Test Confusion Matrix")
     plt.xticks(rotation=30)
     plt.tight_layout()
 
-    matrix_path = OUTPUT_DIR / "confusion_matrix_v5.png"
+    matrix_path = output_dir / "confusion_matrix.png"
 
     plt.savefig(matrix_path, dpi=150)
     plt.close()
 
     # Save evaluation results.
     results = {
-        "model": "GestureCNN V5",
+        "model": "GestureCNN",
+        "checkpoint": str(model_path),
         "test_session": "session11",
         "test_images": len(test_records),
         "accuracy": float(accuracy),
@@ -250,7 +257,7 @@ def main():
         "classes": CLASSES,
     }
 
-    results_path = OUTPUT_DIR / "test_results_v5.json"
+    results_path = output_dir / "test_results.json"
 
     results_path.write_text(
         json.dumps(results, indent=2),
