@@ -243,7 +243,7 @@ def home():
 
 @app.get("/health")
 def health_check():
-    return {"status": "healthy", "model": "GestureBot V5"}
+    return {"status": "healthy", "model": "GestureBot V6"}
 
 
 @app.get("/api/cameras")
