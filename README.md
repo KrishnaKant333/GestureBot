@@ -43,7 +43,7 @@ A software-first robotics project that turns hand gestures into commands for a v
 
 ## Overview
 
-GestureBot is a vision-controlled robot command and simulation system. It uses a **custom-trained convolutional neural network (CNN)** to recognize six hand-gesture classes and translate predictions into movement commands for a virtual mobile robot.
+GestureBot is a vision-controlled robot command and simulation system. It uses **MediaPipe hand landmarks** (rule-based gesture recognition) to recognize hand gestures and translate predictions into movement commands for a virtual mobile robot. A custom-trained CNN prototype also exists in the repo for reference.
 
 The project brings together machine learning, computer vision, real-time communication, and interactive simulation in one application.
 
@@ -154,7 +154,7 @@ GestureBot/
 │   └── src/
 │       └── backend/
 │           ├── app.py        # API, camera streams and WebSocket
-│           └── inference.py  # CNN inference interface
+│           └── inference.py  # MediaPipe hand-landmark inference
 │
 ├── ml/                       # Model development and environment
 │   ├── models/               # Model checkpoints (not tracked)
@@ -187,7 +187,23 @@ git clone <YOUR_REPOSITORY_URL>
 cd GestureBot
 ```
 
-### 2. Start the backend
+### 2. Install dependencies and download the model
+
+Install Python dependencies (includes `mediapipe`, `opencv-python`, `numpy`):
+
+```bash
+uv sync
+```
+
+Download the MediaPipe hand landmarker model (not committed to git). This fetches the official MediaPipe Tasks Hand Landmarker (**float16**, pinned v1) to `ml/models/hand_landmarker.task` and verifies its sha256:
+
+```bash
+python ml/scripts/download_hand_landmarker.py
+```
+
+Source: Google MediaPipe model storage (`hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task`).
+
+### 3. Start the backend
 
 Open a terminal in the `backend/` directory.
 
@@ -202,7 +218,7 @@ The backend will be available at:
 - Health check: `http://127.0.0.1:8000/health`
 - Interactive API docs: `http://127.0.0.1:8000/docs`
 
-### 3. Start the frontend
+### 4. Start the frontend
 
 Open a second terminal:
 
@@ -214,10 +230,6 @@ npm run dev
 
 Open **http://localhost:3000** in your browser.
 
-### 4. Model checkpoint
-
-The backend expects the trained model checkpoint at the path configured by the inference module. Model weights are excluded from Git, so place the required checkpoint in the expected local model directory before starting inference.
-
 ---
 
 ## Backend API
@@ -226,26 +238,21 @@ The backend expects the trained model checkpoint at the path configured by the i
 |---|---|---|
 | `/` | GET | Basic backend status |
 | `/health` | GET | Health check |
-| `/api/cameras` | GET | List the two camera options |
+| `/api/cameras` | GET | List available camera capture devices |
 | `/api/camera/stream` | GET | MJPEG camera preview |
 | `/ws/gestures` | WebSocket | Stream gesture predictions |
 
-The camera picker exposes two options:
-
-- **Camera 0** — default / built-in camera.
-- **Camera 1** — secondary webcam, if available.
-
-Actual camera availability depends on the device and operating system.
+Camera discovery lists usable capture devices (on Linux, non-capture V4L2 metadata nodes are filtered out). Actual availability depends on the device and operating system.
 
 ---
 
 ## Model Information
 
-GestureBot uses a CNN trained specifically for its six gesture classes:
+GestureBot's active development gesture recognition uses MediaPipe's hand landmarker to extract 21 hand landmarks, then applies a rule-based classifier over the non-thumb fingers to produce one of six labels:
 
 `stop` · `backward` · `forward` · `left` · `right` · `neutral`
 
-The model is implemented with PyTorch and receives camera frames through the backend inference pipeline. The project does **not** depend on MediaPipe's pretrained hand-landmark model.
+The hand landmarker model file (`hand_landmarker.task`) is loaded locally by the backend. The earlier custom PyTorch CNN prototype remains in `ml/` for reference.
 
 Training data and model checkpoints are kept out of the Git repository to avoid committing large datasets and binary artifacts.
 

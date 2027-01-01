@@ -15,11 +15,17 @@ export type GestureState =
   | "DISCONNECTED"
   | "ERROR";
 
+export type HandLandmark = {
+  x: number;
+  y: number;
+};
+
 export type GesturePrediction = {
   gesture: string;
   confidence: number;
   confidence_percent?: number;
   command?: string;
+  landmarks?: HandLandmark[];
 };
 
 type BackendMessage = {
@@ -30,6 +36,7 @@ type BackendMessage = {
   confidence_percent?: number;
   command?: string;
   message?: string;
+  landmarks?: HandLandmark[];
 };
 
 type GestureControlOptions = {
@@ -169,11 +176,23 @@ export function useGestureControl({
       const confidence = data.confidence;
       const command = mapGesture(gesture);
 
+      const landmarks = Array.isArray(data.landmarks)
+        ? data.landmarks.filter(
+            (point): point is HandLandmark =>
+              !!point &&
+              typeof point.x === "number" &&
+              typeof point.y === "number" &&
+              Number.isFinite(point.x) &&
+              Number.isFinite(point.y)
+          )
+        : [];
+
       setPrediction({
         gesture,
         confidence,
         confidence_percent: data.confidence_percent ?? confidence * 100,
         command: data.command,
+        landmarks,
       });
 
       if (!command || confidence < confidenceThreshold) {

@@ -10,9 +10,10 @@
 - Added boundaries, static obstacles and collision handling.
 - Added emergency stop, resume and reset.
 - Added position, orientation and movement telemetry.
-- Trained a custom six-class gesture CNN (V5).
+- Trained a custom six-class gesture CNN (V5, legacy).
 - Integrated local OpenCV camera capture, MJPEG preview and WebSocket predictions.
-- Stabilized camera access by limiting the device picker to Camera 0 and Camera 1 and sharing one capture source.
+- Added MediaPipe hand-landmark gesture recognition as the active development inference path (rule-based on landmarks).
+- Stabilized camera access by sharing one capture source.
 
 ## Gesture labels
 
@@ -29,6 +30,6 @@
 
 ## Notes
 
-- The project uses a custom-trained CNN, not MediaPipe hand landmarks.
+- Active development inference uses MediaPipe hand landmarks (rule-based gesture mapping). The custom CNN code/checkpoints remain in the repo for reference.
 - Backend camera capture is currently intended for local development.
 - The prototype controls a virtual robot only. Physical hardware integration requires additional safety controls.

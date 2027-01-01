@@ -37,6 +37,7 @@ dist/
 /ml/models/**/*.pt
 /ml/models/**/*.ckpt
 /ml/models/**/*.onnx
+/ml/models/**/*.task
 /ml/models/dataset_inspection/
 /ml/models/preprocessing_preview/
 

@@ -33,9 +33,21 @@ type ControlMode = "MANUAL" | "GESTURE";
 type CameraDevice = {
     index: number;
     name: string;
-    width: number;
-    height: number;
+    width?: number;
+    height?: number;
+    active?: boolean;
 };
+
+type LandmarkPoint = { x: number; y: number };
+
+const HAND_CONNECTIONS: Array<[number, number]> = [
+    [0, 1], [1, 2], [2, 3], [3, 4],
+    [0, 5], [5, 6], [6, 7], [7, 8],
+    [5, 9], [9, 10], [10, 11], [11, 12],
+    [9, 13], [13, 14], [14, 15], [15, 16],
+    [13, 17], [17, 18], [18, 19], [19, 20],
+    [0, 17],
+];
 
 const CANVAS_WIDTH = 760;
 const CANVAS_HEIGHT = 560;
@@ -193,6 +205,8 @@ export default function RobotCanvas() {
     const [cameraLoading, setCameraLoading] = useState(false);
     const [cameraError, setCameraError] = useState<string | null>(null);
     const [showManualPad, setShowManualPad] = useState(false);
+    const cameraImageRef = useRef<HTMLImageElement | null>(null);
+    const landmarkCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
     const [telemetry, setTelemetry] = useState<Telemetry>({
         x: CANVAS_WIDTH / 2,
@@ -208,6 +222,72 @@ export default function RobotCanvas() {
         stablePredictions: 3,
         predictionTimeoutMs: 1500,
     });
+
+    useEffect(() => {
+        const canvas = landmarkCanvasRef.current;
+        const image = cameraImageRef.current;
+        if (!canvas) return;
+
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+
+        const width = image?.clientWidth ?? 0;
+        const height = image?.clientHeight ?? 0;
+        if (canvas.width !== width || canvas.height !== height) {
+            canvas.width = width;
+            canvas.height = height;
+        }
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        const landmarks = (gesture.prediction?.landmarks ?? []) as LandmarkPoint[];
+        if (
+            mode !== "GESTURE" ||
+            !gesture.cameraPreview ||
+            gesture.connection !== "CONNECTED" ||
+            landmarks.length !== 21 ||
+            !image
+        ) {
+            return;
+        }
+
+        // Map normalized landmark coords to the actual rendered image content,
+        // accounting for object-fit: contain letterboxing.
+        const naturalW = image.naturalWidth || width;
+        const naturalH = image.naturalHeight || height;
+        const scale = Math.min(width / naturalW, height / naturalH) || 1;
+        const drawW = naturalW * scale;
+        const drawH = naturalH * scale;
+        const offsetX = (width - drawW) / 2;
+        const offsetY = (height - drawH) / 2;
+        const toPx = (point: LandmarkPoint) => ({
+            x: offsetX + point.x * drawW,
+            y: offsetY + point.y * drawH,
+        });
+
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "#43d17a";
+        ctx.fillStyle = "#d8ffe8";
+
+        for (const [a, b] of HAND_CONNECTIONS) {
+            const p1 = landmarks[a];
+            const p2 = landmarks[b];
+            if (!p1 || !p2) continue;
+            const A = toPx(p1);
+            const B = toPx(p2);
+            ctx.beginPath();
+            ctx.moveTo(A.x, A.y);
+            ctx.lineTo(B.x, B.y);
+            ctx.stroke();
+        }
+
+        for (const point of landmarks) {
+            const p = toPx(point);
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }, [gesture.prediction?.landmarks, gesture.cameraPreview, mode]);
 
     // Discover cameras through FastAPI. This runs asynchronously so React state is updated in the fetch callback, not synchronously in the effect.
     useEffect(() => {
@@ -362,6 +442,7 @@ export default function RobotCanvas() {
 
         const context = canvas.getContext("2d");
         if (!context) return;
+        const ctx = context;
 
         let animationId = 0;
         let previousTime = 0;
@@ -472,7 +553,7 @@ export default function RobotCanvas() {
             previousTime = timestamp;
 
             updateRobot(deltaTime);
-            drawEnvironment(context, robotRef.current);
+            drawEnvironment(ctx, robotRef.current);
 
             if (timestamp - lastTelemetryUpdate >= 100) {
                 const robot = robotRef.current;
@@ -595,12 +676,27 @@ export default function RobotCanvas() {
                         <div className="gb-camera-content">
                             <div className="gb-camera-frame">
                                 {gesture.cameraPreview && mode === "GESTURE" ? (
-                                    // The backend sends a JPEG data URL in prediction messages.
-                                    // eslint-disable-next-line @next/next/no-img-element
-                                    <img
-                                        src={gesture.cameraPreview}
-                                        alt="Live camera preview"
-                                    />
+                                    <>
+                                        {/* MJPEG stream from backend; landmarks drawn on overlay canvas. */}
+                                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                                        <img
+                                            ref={cameraImageRef}
+                                            src={gesture.cameraPreview}
+                                            alt="Live camera preview"
+                                            onLoad={() => {
+                                                const img = cameraImageRef.current;
+                                                const canvas = landmarkCanvasRef.current;
+                                                if (!img || !canvas) return;
+                                                canvas.width = img.clientWidth;
+                                                canvas.height = img.clientHeight;
+                                            }}
+                                        />
+                                        <canvas
+                                            ref={landmarkCanvasRef}
+                                            className="gb-landmark-overlay"
+                                            aria-hidden="true"
+                                        />
+                                    </>
                                 ) : (
                                     <div className="gb-camera-placeholder">
                                         <span className="gb-camera-icon">◎</span>
@@ -631,16 +727,16 @@ export default function RobotCanvas() {
                                     onChange={(event) =>
                                         setSelectedCamera(Number(event.target.value))
                                     }
-                                    disabled={cameraLoading || cameras.length === 0 || mode === "GESTURE"}
+                                    disabled={cameraLoading || cameras.length === 0}
                                 >
                                     {cameras.length === 0 && (
                                         <option value={selectedCamera}>
-                                            {cameraLoading ? "Detecting cameras..." : cameraName}
+                                            {cameraLoading ? "Detecting cameras..." : "Camera"}
                                         </option>
                                     )}
                                     {cameras.map((camera) => (
                                         <option key={camera.index} value={camera.index}>
-                                            {camera.name} · {camera.width}×{camera.height}
+                                            {camera.name}{camera.width && camera.height ? ` · ${camera.width}×${camera.height}` : ""}
                                         </option>
                                     ))}
                                 </select>
@@ -658,7 +754,7 @@ export default function RobotCanvas() {
                                     <p className="gb-error-text">{cameraError}</p>
                                 )}
                                 <p className="gb-help-text">
-                                    Stop AI mode before changing the active camera.
+                                    Switching cameras will reconnect the live stream.
                                 </p>
                             </div>
                         </div>
